@@ -1,0 +1,63 @@
+{% if selected %}
+<div class="ib-opp">
+  {% if selected.stage_label %}
+  <div class="ib-kicker">Oportunidad{% if selected.from_facebook %} <span class="ib-fb" title="Facebook" aria-label="Facebook"><i class="bi bi-facebook"></i></span>{% endif %}</div>
+  <div class="ib-facts">
+    <div class="ib-fact"><span>Workflow</span>{{ selected.workflow_name }}</div>
+    <div class="ib-fact"><span>Etapa</span>{{ selected.stage_label }}</div>
+    <div class="ib-fact"><span>Estado</span>{{ selected.status_label|default:"—" }}</div>
+    <div class="ib-fact"><span>Primer contacto</span>{{ selected.opp_first|default:"—" }}</div>
+    <div class="ib-fact"><span>Último mensaje</span>{{ selected.opp_last|default:"—" }}</div>
+  </div>
+  {% else %}
+  <p class="ib-help">Aún no hay workflow. Puedes asignar el embudo comercial desde aquí.</p>
+  <form method="post" action="{% url 'store:inbox_assign_workflow' selected.id %}" data-ib-contact-form>
+    {% csrf_token %}
+    <p class="ib-note" data-ib-note hidden>No se pudo asignar.</p>
+    <button class="ib-save" type="submit">Asignar embudo comercial</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% if selected and selected.is_group %}
+<div class="ib-kicker">Grupo</div>
+<h2 class="ib-title ib-side-title">{{ selected.display_name }}</h2>
+<p class="ib-help">Los mensajes solo traen quién escribió, no el nombre del grupo. Escríbelo aquí y queda en el chat.</p>
+<form method="post" action="{% url 'store:inbox_save_group' selected.id %}" class="ib-panel" data-ib-contact-form>
+  {% csrf_token %}
+  <label>Nombre del grupo</label>
+  <input type="text" name="group_name" value="{{ selected.saved_group_name }}" maxlength="255" placeholder="Como aparece en WhatsApp">
+  <p class="ib-note" data-ib-note hidden>Nombre guardado.</p>
+  <button class="ib-save" type="submit">Guardar nombre</button>
+</form>
+{% elif selected and selected.customer %}
+<div class="ib-kicker">Contacto</div>
+<h2 class="ib-title ib-side-title">{{ selected.display_phone|default:"Sin celular" }}</h2>
+<div class="ib-facts">
+  <div class="ib-fact"><span>Conversaciones</span>{{ selected.customer.total_conversations }}</div>
+  <div class="ib-fact"><span>Oportunidades</span>{{ selected.customer.total_opportunities }}</div>
+  <div class="ib-fact"><span>Primera vez</span>{{ selected.customer.first_seen_at|date:"d M Y"|default:"—" }}</div>
+  <div class="ib-fact"><span>Última vez</span>{{ selected.customer.last_seen_at|date:"d M Y"|default:"—" }}</div>
+</div>
+<form method="post" action="{% url 'store:inbox_save_customer' selected.id %}" class="ib-panel" data-ib-contact-form>
+  {% csrf_token %}
+  <label>Nombre</label>
+  <input type="text" name="name" value="{{ selected.contact_name }}" maxlength="255">
+  <label>Tipo</label>
+  <input type="text" name="customer_type" value="{{ selected.customer.customer_type|default:'' }}" maxlength="30" placeholder="natural, empresa…">
+  <label>Categoría</label>
+  <input type="text" name="contact_category" value="{{ selected.customer.contact_category|default:'' }}" maxlength="50">
+  <div class="ib-checks">
+    <label><input type="checkbox" name="is_customer" value="1"{% if selected.customer.is_customer %} checked{% endif %}> Cliente</label>
+    <label><input type="checkbox" name="is_supplier" value="1"{% if selected.customer.is_supplier %} checked{% endif %}> Proveedor</label>
+    <label><input type="checkbox" name="is_team_member" value="1"{% if selected.customer.is_team_member %} checked{% endif %}> Equipo</label>
+  </div>
+  <p class="ib-help">Llegar por WhatsApp no marca un rol. Márcalo cuando haya evidencia. Puede tener varios a la vez.</p>
+  <p class="ib-note" data-ib-note hidden>Contacto guardado.</p>
+  <button class="ib-save" type="submit">Guardar contacto</button>
+</form>
+{% elif selected %}
+<div class="ib-empty">Esta conversación no está ligada a un contacto.</div>
+{% else %}
+<div class="ib-empty">El contacto aparece al abrir una conversación.</div>
+{% endif %}

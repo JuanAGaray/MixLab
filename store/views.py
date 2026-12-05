@@ -1873,6 +1873,27 @@ def normatividad(request):
     return render(request, 'store/normatividad.html')
 
 
+def requisitos(request):
+    """Landing pública de requisitos de la granizadora y política de cumplimiento."""
+    settings_obj = SiteSettings.load()
+    wa_cta = _wa_me_url(
+        settings_obj.whatsapp_number or '',
+        'Hola MixLab, quiero confirmar los requisitos del servicio para mi evento.',
+    )
+    from django.templatetags.static import static as static_url
+    hero_video_static = ''
+    if not settings_obj.portfolio_hero_video:
+        try:
+            hero_video_static = static_url('img/portfolio-hero.mp4')
+        except Exception:
+            hero_video_static = ''
+    return render(request, 'store/requisitos.html', {
+        'settings_obj': settings_obj,
+        'wa_cta': wa_cta,
+        'hero_video_static': hero_video_static,
+    })
+
+
 # Manager - Clientes (staff only)
 @staff_member_required
 def client_list(request):
@@ -5653,7 +5674,9 @@ def inventory_combo_schedule(request, combo_id):
                     request,
                     'No se pudo notificar a WhatsApp. Revisa n8n / webhook en Configuración del sitio.',
                 )
-            return redirect('store:quotation_detail', quotation_id=quotation.id)
+            return redirect(
+                reverse('store:quotation_detail', kwargs={'quotation_id': quotation.id}) + '?enviar_wa=1'
+            )
         except ValidationError as e:
             form_error = str(getattr(e, 'message', e))
             messages.error(request, form_error)
@@ -5966,14 +5989,16 @@ def quotation(request):
 
             if is_update:
                 messages.success(request, f'Cotización #{quotation_obj.id} actualizada correctamente.')
-            else:
-                _notify_wa_new_quotation(
-                    quotation_obj,
-                    source=f'Staff · {(request.user.get_full_name() or request.user.username) if request.user.is_authenticated else "Manager"}',
-                    request=request,
-                )
-                messages.success(request, f'Cotización #{quotation_obj.id} generada exitosamente.')
-            return redirect('store:quotation_detail', quotation_id=quotation_obj.id)
+                return redirect('store:quotation_detail', quotation_id=quotation_obj.id)
+            _notify_wa_new_quotation(
+                quotation_obj,
+                source=f'Staff · {(request.user.get_full_name() or request.user.username) if request.user.is_authenticated else "Manager"}',
+                request=request,
+            )
+            messages.success(request, f'Cotización #{quotation_obj.id} generada exitosamente.')
+            return redirect(
+                reverse('store:quotation_detail', kwargs={'quotation_id': quotation_obj.id}) + '?enviar_wa=1'
+            )
     else:
         initial = {}
         if editing_quote:
@@ -6404,7 +6429,17 @@ def quotation_wa_share(request, quotation_id):
         return redirect(next_url)
 
     message = _quotation_wa_share_message(q, request=request)
-    ok = _notify_whatsapp_n8n(message=message, phone=phone, request=request)
+    pdf_bytes, pdf_err = _build_quotation_pdf_bytes(q, iva_mode='with_iva', doc_type='cotizacion')
+    if not pdf_bytes:
+        messages.error(request, pdf_err or 'No se pudo generar el PDF de la cotización.')
+        return redirect(next_url)
+    ok = _notify_whatsapp_n8n(
+        message=message,
+        phone=phone,
+        request=request,
+        pdf_bytes=pdf_bytes,
+        pdf_filename=f'COT-{q.id}.pdf',
+    )
     if ok:
         messages.success(request, f'Cotización COT-{q.id} enviada por WhatsApp a {phone}.')
     else:
@@ -7211,7 +7246,7 @@ def quotation_detail(request, quotation_id):
         and (
             not (q.client_name or '').strip()
             or not (q.client_email or '').strip()
-            or not (q.client_department or '').strip()
+            or not (q.client_departamento or '').strip()
             or not (q.client_city or '').strip()
             or q.client_kind in ('', 'existing')
         )
@@ -7244,6 +7279,9 @@ def quotation_detail(request, quotation_id):
             'is_quote_closed': q.quotation_status == 'cerrada' or q.order_status in fully_paid_statuses,
             'can_edit_quote': _quotation_can_edit(q),
             'client_wa': _quotation_client_wa_urls(q, request=request),
+            'ask_send_client_wa': bool(
+                request.user.is_staff and request.GET.get('enviar_wa') == '1'
+            ),
             'payment_records': payment_records,
             'amount_paid': amount_paid,
             'remaining_balance': remaining_balance,
@@ -9481,36 +9519,15 @@ def _quotation_public_link(quote: Quotation, request=None) -> str:
 
 
 def _quotation_wa_share_message(quote: Quotation, request=None) -> str:
-    """Mensaje para enviar la cotización al cliente por WhatsApp."""
+    """Mensaje formal y corto. El PDF va adjunto, no como enlace."""
     quote.sync_client_snapshot_from_profile(save=False)
     name = (quote.display_client_name or '').strip() or 'cliente'
-    items = list(quote.items.select_related('product')[:8])
-    item_lines = []
-    for it in items:
-        pname = getattr(it, 'display_name', None) or getattr(it.product, 'name', None) or 'Producto'
-        item_lines.append(f"• {pname} x{it.quantity} — {_wa_money(it.subtotal)}")
-    more = quote.items.count() - len(items)
-    if more > 0:
-        item_lines.append(f"• … y {more} más")
-
-    lines = [
-        f"Hola {name} 👋",
-        "",
-        f"Te compartimos la cotización *COT-{quote.id}* de MixLab:",
-        f"Total: *{_wa_money(quote.total)}*",
-    ]
-    if item_lines:
-        lines.append("")
-        lines.append("Detalle:")
-        lines.extend(item_lines)
-    link = _quotation_public_link(quote, request=request)
-    if link:
-        lines.append("")
-        lines.append("Ver / descargar PDF:")
-        lines.append(link)
-    lines.append("")
-    lines.append("Quedamos atentos a tu confirmación. ¡Gracias!")
-    return "\n".join(lines)
+    return (
+        f"Hola {name}.\n\n"
+        f"Te compartimos la cotización COT-{quote.id} de MixLab, "
+        f"por un valor de {_wa_money(quote.total)}.\n\n"
+        "Quedamos atentos a tu confirmación."
+    )
 
 
 def _quotation_wa_payment_reminder_message(quote: Quotation, request=None) -> str:
@@ -9568,6 +9585,9 @@ def _quotation_client_wa_urls(quote: Quotation, request=None) -> dict:
     """URLs wa.me al teléfono del cliente (cotización + recordatorio de pago)."""
     phone = quote.display_client_phone or quote.client_phone or ''
     share_msg = _quotation_wa_share_message(quote, request=request)
+    share_link = _quotation_public_link(quote, request=request)
+    if share_link:
+        share_msg = f"{share_msg}\n\n{share_link}"
     reminder_msg = _quotation_wa_payment_reminder_message(quote, request=request)
     fully_paid = _quotation_is_fully_paid(quote) or quote.order_status in (
         'pago_recibido', 'enviado', 'recibido', 'modificado_y_enviado',
@@ -9598,11 +9618,19 @@ def _wa_build_message(title: str, lines: list[str], link: str = '') -> str:
     return "\n".join(parts)
 
 
-def _notify_whatsapp_n8n(*, message: str, link: str = '', phone: str = '', request=None) -> bool:
+def _notify_whatsapp_n8n(
+    *,
+    message: str,
+    link: str = '',
+    phone: str = '',
+    request=None,
+    pdf_bytes: bytes | None = None,
+    pdf_filename: str = '',
+) -> bool:
     """
     Envía notificación a WhatsApp vía webhook n8n.
-    El enlace se incluye dentro de `message` para un formato limpio
-    (sin preview / campo link separado).
+    Si hay PDF, va como archivo binario (multipart, campo pdf).
+    El enlace, cuando existe, va en `link` y no se pega al texto.
     """
     try:
         settings_obj = SiteSettings.load()
@@ -9625,25 +9653,40 @@ def _notify_whatsapp_n8n(*, message: str, link: str = '', phone: str = '', reque
 
     absolute_link = _absolute_url(link, request=request) if link else ''
     final_message = (message or '').strip()
-    if absolute_link and absolute_link not in final_message:
-        final_message = _wa_build_message(final_message, [], link=absolute_link)
-
-    # No enviar "link": "" — en n8n la cadena vacía NO cuenta como vacío
-    # (el campo existe). Solo incluir link cuando haya URL real; si no, omitirlo.
-    # El enlace de la cotización ya va dentro de `message`.
-    payload = {
-        'phone': target,
-        'message': final_message,
-    }
-    if absolute_link:
-        payload['link'] = absolute_link
+    filename = (pdf_filename or 'cotizacion.pdf').strip()
+    headers = {}
+    api_key = (getattr(settings_obj, 'wa_n8n_api_key', '') or '').strip()
+    if api_key:
+        headers['x-api-key'] = api_key
 
     try:
         import requests
-        resp = requests.post(webhook, json=payload, timeout=12)
+        from io import BytesIO
+        if pdf_bytes:
+            resp = requests.post(
+                webhook,
+                data={
+                    'phone': target,
+                    'message': final_message,
+                    'filename': filename,
+                },
+                files={
+                    'pdf': (filename, BytesIO(pdf_bytes), 'application/pdf'),
+                },
+                headers=headers,
+                timeout=25,
+            )
+        else:
+            payload = {
+                'phone': target,
+                'message': final_message,
+            }
+            if absolute_link:
+                payload['link'] = absolute_link
+            resp = requests.post(webhook, json=payload, headers=headers, timeout=12)
         logger.info(
-            '[WA-N8N] POST %s status=%s phone=%s has_link=%s',
-            webhook, resp.status_code, target, bool(absolute_link),
+            '[WA-N8N] POST %s status=%s phone=%s has_pdf=%s has_link=%s',
+            webhook, resp.status_code, target, bool(pdf_bytes), bool(absolute_link and not pdf_bytes),
         )
         return 200 <= resp.status_code < 300
     except Exception:

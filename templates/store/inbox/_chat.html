@@ -1,0 +1,106 @@
+{% if selected %}
+<header class="ib-head">
+  <div class="ib-avatar" aria-hidden="true">{{ selected.display_initial }}</div>
+  <div class="ib-head-text">
+    <h2 class="ib-title">{{ selected.display_name }}{% if selected.from_facebook %}<span class="ib-fb" title="Facebook" aria-label="Facebook"><i class="bi bi-facebook"></i></span>{% endif %}{% if selected.stage_label %}<span class="ib-chip ib-stage">{{ selected.stage_label }}</span>{% endif %}</h2>
+    <div class="ib-help">
+      {% if selected.is_group %}Grupo{% else %}{{ selected.display_phone|default:"Sin celular" }}{% endif %}
+      · {{ selected.when_label }}
+    </div>
+  </div>
+  <div class="ib-head-actions">
+    <button type="button" class="ib-ia-btn" data-ib-ia aria-expanded="false" aria-label="Resumen IA">
+      <span class="ib-ia-badge">
+        <svg class="ib-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.4 6.1 6.6.5-5 4.3 1.6 6.4L12 16.6 6.4 19.9 8 13.5 3 9.2l6.6-.5L12 2.6z"/></svg>
+        IA
+      </span>
+    </button>
+    <button type="button" class="ib-contact-btn" data-ib-contact aria-expanded="false">Contacto</button>
+  </div>
+</header>
+{% if selected.workflow_steps %}
+<div class="ib-flow" aria-label="{{ selected.workflow_name }}">
+  <div class="ib-flow-name">{{ selected.workflow_name }}</div>
+  {% if selected.opportunity.status != 'open' and selected.status_label %}
+  <span class="ib-flow-status">{{ selected.status_label }}</span>
+  {% endif %}
+  <ol class="ib-flow-steps">
+    {% for step in selected.workflow_steps %}
+    <li class="ib-step is-{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}>
+      <span class="ib-step-dot" aria-hidden="true"></span>
+      <span class="ib-step-label">{{ step.label }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% else %}
+<div class="ib-flow is-empty">
+  <span>Sin workflow asignado</span>
+  <form method="post" action="{% url 'store:inbox_assign_workflow' selected.id %}" data-ib-contact-form>
+    {% csrf_token %}
+    <p class="ib-note" data-ib-note hidden>No se pudo asignar.</p>
+    <button class="ib-assign" type="submit">Asignar embudo comercial</button>
+  </form>
+</div>
+{% endif %}
+<div class="ib-thread" id="ib-thread">
+  {% for msg in thread %}
+  {% if msg.show_day %}
+  <div class="ib-day">{% if msg.timestamp %}{{ msg.timestamp|date:"l d M" }}{% else %}{{ msg.created_at|date:"l d M" }}{% endif %}</div>
+  {% endif %}
+  <div class="ib-bubble {% if msg.is_incoming %}in{% else %}out{% endif %}{% if msg.ad %} has-ad{% endif %}">
+    {% if msg.show_sender %}
+    <div class="ib-who">{{ msg.sender_label }}</div>
+    {% endif %}
+    {% if msg.reply %}
+    <div class="ib-quote">
+      <strong>{{ msg.reply.name }}</strong>
+      <span>{{ msg.reply.body }}</span>
+    </div>
+    {% endif %}
+    {% if msg.ad %}
+    {% if msg.ad.href %}<a class="ib-ad" href="{{ msg.ad.href }}" target="_blank" rel="noopener">{% else %}<div class="ib-ad">{% endif %}
+      {% if msg.ad.thumb %}
+      <span class="ib-ad-media">
+        <img src="{{ msg.ad.thumb }}" alt="{{ msg.ad.title|default:'Anuncio' }}">
+        {% if msg.ad.video %}<span class="ib-ad-play" aria-hidden="true"></span>{% endif %}
+        <span class="ib-ad-fb" aria-hidden="true"><i class="bi bi-facebook"></i></span>
+      </span>
+      {% endif %}
+      <span class="ib-ad-copy">
+        {% if msg.ad.title %}<strong>{{ msg.ad.title }}</strong>{% endif %}
+        {% if msg.ad.body %}<span>{{ msg.ad.body }}</span>{% endif %}
+        {% if msg.ad.source_label %}<em>{{ msg.ad.source_label }}</em>{% endif %}
+      </span>
+    {% if msg.ad.href %}</a>{% else %}</div>{% endif %}
+    {% endif %}
+    {% if msg.media_url and msg.media_view == 'image' %}
+    <a class="ib-media{% if msg.message_type == 'sticker' %} is-sticker{% endif %}" href="{{ msg.media_url }}" target="_blank" rel="noopener">
+      <img src="{{ msg.media_url }}" alt="{{ msg.media_name|default:'Imagen' }}">
+    </a>
+    {% elif msg.media_url and msg.media_view == 'video' %}
+    <video class="ib-media" controls preload="metadata" src="{{ msg.media_url }}"></video>
+    {% elif msg.media_url and msg.media_view == 'audio' %}
+    <audio class="ib-media" controls preload="none" src="{{ msg.media_url }}"></audio>
+    {% elif msg.media_url and msg.media_kind %}
+    <button type="button" class="ib-file" data-ib-file data-src="{% url 'store:inbox_file' msg.id %}" data-name="{{ msg.media_name|default:'Documento' }}">{{ msg.media_name|default:"Documento" }}</button>
+    {% elif msg.message_type and msg.message_type != 'text' %}
+    <div class="ib-kind">{{ msg.message_type }}</div>
+    {% endif %}
+    {% if msg.caption %}
+    <div class="ib-text">{{ msg.caption }}</div>
+    {% elif not msg.media_url %}
+    <div class="ib-text">(sin texto)</div>
+    {% endif %}
+    <time>{% if msg.timestamp %}{{ msg.timestamp|date:"H:i" }}{% else %}{{ msg.created_at|date:"H:i" }}{% endif %}</time>
+  </div>
+  {% if msg.ad.is_ad %}
+  <div class="ib-ad-note">Este chat se inició a partir de un anuncio</div>
+  {% endif %}
+  {% empty %}
+  <div class="ib-empty">Todavía no hay mensajes.</div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="ib-empty">Elige una conversación de la lista.</div>
+{% endif %}

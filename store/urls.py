@@ -1,4 +1,5 @@
 from django.urls import path
+from . import event_supply, inbox_views
 from . import views
 from . import managers_views
 from . import service_review_views
@@ -12,6 +13,7 @@ urlpatterns = [
     path('about/', views.about, name='about'),
     path('privacy/', views.privacy_policy, name='privacy_policy'),
     path('normatividad/', views.normatividad, name='normatividad'),
+    path('requisitos/', views.requisitos, name='requisitos'),
     path('alianza/', views.alianzas, name='alianzas'),
     path('alianza/biztra/', views.alianza_biztra, name='alianza_biztra'),
     path('alianza/drinzz/', views.alianza_drinzz, name='alianza_drinzz'),
@@ -102,6 +104,15 @@ urlpatterns = [
     path('cotizacion/ajax/update-discount/', views.quotation_ajax_update_discount, name='quotation_ajax_update_discount'),
     
     # MixLab Managers — ejecución y productividad
+    path('inventory/inbox/', inbox_views.inbox, name='inbox'),
+    path('inventory/inbox/aviso/', inbox_views.inbox_notify, name='inbox_notify'),
+    path('inventory/inbox/novedades/', inbox_views.inbox_updates, name='inbox_updates'),
+    path('inventory/inbox/archivo/<int:message_id>/', inbox_views.inbox_file, name='inbox_file'),
+    path('inventory/inbox/<int:conversation_id>/', inbox_views.inbox, name='inbox_conversation'),
+    path('inventory/inbox/<int:conversation_id>/contacto/', inbox_views.inbox_save_customer, name='inbox_save_customer'),
+    path('inventory/inbox/<int:conversation_id>/grupo/', inbox_views.inbox_save_group, name='inbox_save_group'),
+    path('inventory/inbox/<int:conversation_id>/workflow/', inbox_views.inbox_assign_workflow, name='inbox_assign_workflow'),
+
     path('managers/', managers_views.managers_dashboard, name='managers_dashboard'),
     path('managers/decision/add/', managers_views.managers_decision_add, name='managers_decision_add'),
     path('managers/decision/undo/', managers_views.managers_decision_undo, name='managers_decision_undo'),
@@ -172,6 +183,9 @@ urlpatterns = [
     
     # Categories
     path('inventory/categories/create/', views.inventory_create_category, name='inventory_create_category'),
+    path('inventory/maquinas/', event_supply.machine_city_stock, name='machine_city_stock'),
+    path('inventory/n8n/paquetes/', event_supply.n8n_event_packages, name='n8n_event_packages'),
+    path('inventory/n8n/disponibilidad/', event_supply.n8n_machine_availability, name='n8n_machine_availability'),
     path('inventory/combos/create/', views.inventory_combo_create, name='inventory_combo_create'),
     path('inventory/combos/', views.inventory_combo_metrics, name='inventory_combo_metrics'),
     path(

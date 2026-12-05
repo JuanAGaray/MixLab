@@ -460,7 +460,7 @@
                     </nav>
                     {% endif %}
                 </div>
-        </div>
+            </div>
     </section>
 
     {# ─────────── COMBOS DE ALQUILER ─────────── #}
@@ -472,6 +472,9 @@
                 <span class="inv-section-badge is-combo">Eventos / paquetes</span>
             </h3>
             <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'store:machine_city_stock' %}" class="btn btn-sm btn-outline-dark">
+                <i class="bi bi-geo-alt"></i> Máquinas por departamento
+            </a>
             <a href="{% url 'store:inventory_combo_metrics' %}" class="btn btn-sm btn-outline-dark">
                 <i class="bi bi-bar-chart"></i> Métricas
             </a>

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}Máquinas por departamento{% endblock %}
+
+{% block content %}
+<section class="container py-4" style="max-width: 760px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h1 class="h3 mb-1">Máquinas por departamento</h1>
+      <p class="text-muted mb-0">El servicio se trabaja en Bolívar y Atlántico. Esta cantidad es la que n8n consulta para una fecha. Un evento agendado o confirmado en ese departamento ocupa una máquina ese día, o las que tenga asignadas.</p>
+    </div>
+    <a class="btn btn-outline-dark btn-sm" href="{% url 'store:inventory_dashboard' %}">Inventario</a>
+  </div>
+
+  {% for row in rows %}
+  <form method="post" class="card border-0 shadow-sm mb-3">
+    {% csrf_token %}
+    <div class="card-body">
+      <h2 class="h5 mb-3">{{ row.department }}</h2>
+      <input type="hidden" name="department" value="{{ row.department }}">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label" for="quantity-{{ row.id }}">Máquinas</label>
+          <input class="form-control" id="quantity-{{ row.id }}" name="quantity" type="number" min="0" max="999" value="{{ row.quantity }}" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="notes-{{ row.id }}">Notas</label>
+          <input class="form-control" id="notes-{{ row.id }}" name="notes" value="{{ row.notes }}" maxlength="255">
+        </div>
+        <div class="col-md-3">
+          <button class="btn btn-dark w-100" type="submit">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </form>
+  {% endfor %}
+</section>
+{% endblock %}

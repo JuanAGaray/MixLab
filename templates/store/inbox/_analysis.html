@@ -1,0 +1,35 @@
+<div class="ib-analysis" data-ib-analysis>
+  <div class="ib-kicker">Resumen IA</div>
+  {% if selected and selected.analysis %}
+    {% if selected.analysis.summary %}
+    <p class="ib-summary">{{ selected.analysis.summary }}</p>
+    {% endif %}
+    {% if selected.analysis.intent or selected.analysis.interest or selected.analysis.next_action %}
+    <div class="ib-facts">
+      {% if selected.analysis.intent %}<div class="ib-fact"><span>Intención</span>{{ selected.analysis.intent }}</div>{% endif %}
+      {% if selected.analysis.interest %}<div class="ib-fact"><span>Interés</span>{{ selected.analysis.interest }}</div>{% endif %}
+      {% if selected.analysis.next_action %}<div class="ib-fact"><span>Siguiente paso</span>{{ selected.analysis.next_action }}</div>{% endif %}
+    </div>
+    {% endif %}
+    {% if selected.analysis.objections %}
+    <p class="ib-help">Objeciones</p>
+    <ul class="ib-points">{% for item in selected.analysis.objections %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if selected.analysis.missing %}
+    <p class="ib-help">Información que falta</p>
+    <ul class="ib-points">{% for item in selected.analysis.missing %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if selected.analysis.questions %}
+    <p class="ib-help">Preguntas del cliente</p>
+    <ul class="ib-points">{% for item in selected.analysis.questions %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if selected.analysis.flags %}
+    <div class="ib-chips">
+      {% for flag in selected.analysis.flags %}<span class="ib-chip">{{ flag }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if selected.analysis.when %}<p class="ib-help">Analizado {{ selected.analysis.when }}</p>{% endif %}
+  {% else %}
+  <p class="ib-help">Aún no hay resumen. Aparece cuando la IA analiza la conversación.</p>
+  {% endif %}
+</div>

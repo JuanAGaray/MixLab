@@ -609,6 +609,7 @@ class SiteSettingsForm(forms.ModelForm):
             'whatsapp_number',
             'wa_n8n_enabled',
             'wa_n8n_webhook_url',
+            'wa_n8n_api_key',
             'wa_n8n_phone',
             'address_city',
             'address_country',
@@ -638,7 +639,12 @@ class SiteSettingsForm(forms.ModelForm):
             'wa_n8n_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'wa_n8n_webhook_url': forms.URLInput(attrs={
                 'class': 'form-control',
-                'placeholder': 'https://n8n.kodeuniverse.com/webhook/...',
+                'placeholder': 'https://automations-n8n.8rktet.easypanel.host/webhook/...',
+            }),
+            'wa_n8n_api_key': forms.TextInput(attrs={
+                'class': 'form-control',
+                'autocomplete': 'off',
+                'placeholder': 'x-api-key',
             }),
             'wa_n8n_phone': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -674,6 +680,7 @@ class SiteSettingsForm(forms.ModelForm):
             'whatsapp_number': 'Número de WhatsApp (botón del sitio)',
             'wa_n8n_enabled': 'Activar notificaciones WhatsApp (n8n)',
             'wa_n8n_webhook_url': 'Webhook n8n',
+            'wa_n8n_api_key': 'Clave API (x-api-key)',
             'wa_n8n_phone': 'Teléfono o Group ID destino',
             'address_city': 'Ciudad',
             'address_country': 'País',
@@ -700,6 +707,7 @@ class SiteSettingsForm(forms.ModelForm):
             'whatsapp_number': 'Celular (573045379501) o usuario de WhatsApp (@usuario)',
             'wa_n8n_phone': 'Este valor se envía como body.phone al webhook n8n.',
             'wa_n8n_webhook_url': 'Usa la URL de producción (/webhook/...), no /webhook-test/.',
+            'wa_n8n_api_key': 'n8n la exige en el encabezado x-api-key. Si la dejas vacía, la solicitud sale sin clave.',
         }
 
 

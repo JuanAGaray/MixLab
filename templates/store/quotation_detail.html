@@ -1055,11 +1055,57 @@
     </div>
   </div>
 </div>
+
+{% if ask_send_client_wa %}
+<div class="modal fade" id="askSendWaModal" tabindex="-1" aria-labelledby="askSendWaLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="askSendWaLabel">Enviar al cliente</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {% if client_wa.has_phone %}
+        <p class="mb-0">
+          La cotización COT-{{ quote.id }} ya quedó creada.
+          ¿La enviamos al WhatsApp de {{ quote.display_client_name|default:"el cliente" }}
+          ({{ client_wa.phone }})?
+        </p>
+        {% else %}
+        <p class="mb-0">
+          La cotización COT-{{ quote.id }} ya quedó creada, pero no tiene celular ni usuario de WhatsApp.
+          Agrégalo para poder enviarla.
+        </p>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Ahora no</button>
+        {% if client_wa.has_phone %}
+        <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'store:quotation_detail' quotation_id=quote.id %}">
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-whatsapp me-1"></i> Enviar
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
   document.addEventListener('DOMContentLoaded', function () {
+    var askWa = document.getElementById('askSendWaModal');
+    if (askWa && window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(askWa).show();
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+      }
+    }
     {% if lazy_load_extras %}
     fetch("{% url 'store:quotation_ajax_detail_extras' quotation_id=quote.id %}", {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },

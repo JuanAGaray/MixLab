@@ -94,6 +94,12 @@
                 <div class="form-text">{{ form.wa_n8n_webhook_url.help_text }}</div>
                 {% for e in form.wa_n8n_webhook_url.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
               </div>
+              <div class="col-md-8">
+                <label class="form-label">{{ form.wa_n8n_api_key.label }}</label>
+                {{ form.wa_n8n_api_key }}
+                <div class="form-text">{{ form.wa_n8n_api_key.help_text }}</div>
+                {% for e in form.wa_n8n_api_key.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+              </div>
               <div class="col-md-4">
                 <label class="form-label">{{ form.wa_n8n_phone.label }}</label>
                 {{ form.wa_n8n_phone }}
@@ -102,7 +108,8 @@
               </div>
               <div class="col-12">
                 <div class="alert alert-light border small mb-0">
-                  El webhook recibe JSON: <code>phone</code>, <code>link</code>, <code>message</code>.
+                  El webhook recibe JSON: <code>phone</code>, <code>link</code>, <code>message</code>,
+                  y el encabezado <code>x-api-key</code> si hay clave.
                   Se notifica al crear cotizaciones, al registrar pagos de cotización y al crear gastos/pagos.
                 </div>
               </div>

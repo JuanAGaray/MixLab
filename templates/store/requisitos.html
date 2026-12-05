@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Requisitos y política de cumplimiento · MixLab{% endblock %}
+{% block meta_description %}Requisitos de energía, distancia, llegada, fallos de luz y pago para el servicio de granizadora MixLab.{% endblock %}
+{% block body_class %}pf-web-body{% endblock %}
+
+{% block site_chrome %}
+<header class="pf-topbar" id="pfTopbar">
+  <a href="#inicio" class="pf-topbar-logo" aria-label="MixLab">
+    <img src="{% static 'img/TotalLogoWhite.png' %}" alt="MixLab" height="28">
+  </a>
+  <nav class="pf-topbar-nav d-none d-lg-flex" aria-label="Requisitos">
+    <a href="#pago">Pago</a>
+    <a href="#devolucion">Devolución</a>
+    <a href="#aplazamiento">Aplazamiento</a>
+    <a href="#energia">Energía</a>
+    <a href="#luz">Luz</a>
+  </nav>
+  <div class="pf-topbar-actions">
+    <a class="pf-topbar-ghost d-none d-sm-inline-flex" href="{% url 'store:portfolio_public' %}">Portafolio</a>
+    {% if wa_cta %}
+    <a class="pf-topbar-cta" href="{{ wa_cta }}" target="_blank" rel="noopener">WhatsApp</a>
+    {% endif %}
+  </div>
+</header>
+{% endblock %}
+
+{% block site_footer %}
+<footer class="pf-footer">
+  <div class="pf-footer-inner">
+    <div>
+      <img src="{% static 'img/IsoLogo.png' %}" alt="" height="22" class="me-2 opacity-75">
+      <span>{{ settings_obj.company_legal_name|default:"MIXLAB SAS" }} · NIT {{ settings_obj.company_nit|default:"—" }}</span>
+    </div>
+    <div class="pf-footer-links">
+      <a href="{% url 'store:portfolio_public' %}">Portafolio</a>
+      <a href="{% url 'store:event_landing' %}">Combo eventos</a>
+      <a href="{% url 'store:home' %}">Tienda</a>
+    </div>
+  </div>
+</footer>
+{% endblock %}
+
+{% block floating_actions %}{% endblock %}
+
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  :root {
+    --pf-navy: #071526;
+    --pf-navy-2: #0c2744;
+    --pf-gold: #C4A574;
+    --pf-gold-2: #d4bc93;
+    --pf-cream: #f7f3ec;
+    --pf-muted: rgba(247, 243, 236, .72);
+  }
+  .pf-web-body {
+    background: var(--pf-navy);
+    color: var(--pf-cream);
+    font-family: Manrope, system-ui, sans-serif;
+  }
+  .pf-web-body .main-content-wrapper { padding-bottom: 0; }
+  .pf-serif {
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .pf-topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .85rem 1.25rem;
+    background: rgba(7, 21, 38, .92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(196, 165, 116, .18);
+  }
+  .pf-topbar-logo img { display: block; height: 28px; width: auto; }
+  .pf-topbar-nav { gap: 1.15rem; }
+  .pf-topbar-nav a {
+    color: rgba(247,243,236,.85);
+    text-decoration: none;
+    font-size: .78rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .pf-topbar-nav a:hover { color: var(--pf-gold); }
+  .pf-topbar-actions { display: flex; align-items: center; gap: .5rem; }
+  .pf-topbar-ghost, .pf-topbar-cta {
+    padding: .45rem .9rem;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .pf-topbar-ghost {
+    color: rgba(247,243,236,.85);
+    border: 1px solid rgba(247,243,236,.35);
+  }
+  .pf-topbar-ghost:hover { color: #fff; border-color: #fff; }
+  .pf-topbar-cta { background: var(--pf-gold); color: var(--pf-navy); }
+  .pf-topbar-cta:hover { background: var(--pf-gold-2); color: var(--pf-navy); }
+
+  .pf-hero {
+    position: relative;
+    overflow: hidden;
+    min-height: 88vh;
+    display: flex;
+    align-items: flex-end;
+    padding: 8rem 1.25rem 4.5rem;
+    background:
+      radial-gradient(ellipse at 20% 10%, #1a3a5c 0%, transparent 55%),
+      linear-gradient(180deg, #0c2744 0%, var(--pf-navy) 70%);
+  }
+  .pf-hero-media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+  .pf-hero-media video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+  }
+  .pf-hero-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(7,21,38,.42) 0%, rgba(7,21,38,.55) 40%, rgba(7,21,38,.88) 100%);
+  }
+  .pf-hero-inner {
+    position: relative;
+    z-index: 2;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pf-hero-media video { display: none; }
+  }
+  .pf-kicker {
+    display: inline-block;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--pf-gold);
+    margin-bottom: .85rem;
+  }
+  .pf-hero h1 {
+    font-size: clamp(2.6rem, 6vw, 4.6rem);
+    line-height: 1.02;
+    color: #fff;
+    margin: 0 0 1rem;
+    max-width: 14ch;
+  }
+  .pf-hero p {
+    max-width: 38rem;
+    margin: 0 0 1.75rem;
+    color: var(--pf-muted);
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+  .pf-hero-ctas { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .pf-btn-gold, .pf-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    padding: .85rem 1.3rem;
+    font-size: .78rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .pf-btn-gold { background: var(--pf-gold); color: var(--pf-navy); }
+  .pf-btn-gold:hover { background: var(--pf-gold-2); color: var(--pf-navy); }
+  .pf-btn-ghost { border: 1px solid rgba(247,243,236,.55); color: #fff; }
+  .pf-btn-ghost:hover { border-color: #fff; color: #fff; }
+
+  .pf-facts {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1px;
+    background: rgba(196,165,116,.22);
+    border-top: 1px solid rgba(196,165,116,.22);
+    border-bottom: 1px solid rgba(196,165,116,.22);
+  }
+  @media (min-width: 800px) {
+    .pf-facts { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (min-width: 1100px) {
+    .pf-facts { grid-template-columns: repeat(7, 1fr); }
+  }
+  .pf-fact {
+    background: #08192c;
+    padding: 1.25rem 1.1rem 1.35rem;
+    text-decoration: none;
+    color: inherit;
+  }
+  .pf-fact:hover { background: #0c2744; }
+  .pf-fact b {
+    display: block;
+    color: var(--pf-gold);
+    font-size: .72rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    margin-bottom: .35rem;
+  }
+  .pf-fact span { display: block; font-size: .95rem; line-height: 1.35; }
+
+  .pf-section { padding: 4.5rem 1.25rem; }
+  .pf-section-inner { max-width: 1100px; margin: 0 auto; }
+  .pf-block {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem 3rem;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .pf-block { grid-template-columns: .8fr 1.2fr; }
+  }
+  .pf-section h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    color: #fff;
+    margin: 0 0 .6rem;
+    line-height: 1.05;
+  }
+  .pf-lead {
+    margin: 0;
+    color: var(--pf-muted);
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+  .pf-copy p {
+    margin: 0 0 1rem;
+    color: rgba(247,243,236,.88);
+    font-size: 1.02rem;
+    line-height: 1.65;
+  }
+  .pf-copy p:last-child { margin-bottom: 0; }
+  .pf-note {
+    margin-top: 1.25rem;
+    padding: 1rem 1.1rem;
+    border-left: 3px solid var(--pf-gold);
+    background: rgba(196,165,116,.08);
+    color: #fff;
+    font-weight: 650;
+    line-height: 1.45;
+  }
+  .pf-alt { background: linear-gradient(180deg, var(--pf-navy) 0%, var(--pf-navy-2) 100%); }
+
+  .pf-close {
+    text-align: center;
+    padding-bottom: 5rem;
+  }
+  .pf-close h2 { margin-bottom: .75rem; }
+  .pf-close p {
+    max-width: 36rem;
+    margin: 0 auto 1.5rem;
+    color: var(--pf-muted);
+    line-height: 1.6;
+  }
+
+  .pf-footer {
+    background: #040b14;
+    border-top: 1px solid rgba(196,165,116,.15);
+    padding: 1.25rem;
+    color: rgba(247,243,236,.65);
+    font-size: .8rem;
+  }
+  .pf-footer-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pf-footer-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+  .pf-footer-links a {
+    color: rgba(247,243,236,.75);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .pf-footer-links a:hover { color: var(--pf-gold); }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="pf-hero" id="inicio">
+  {% if settings_obj.portfolio_hero_video %}
+  <div class="pf-hero-media" aria-hidden="true">
+    <video autoplay muted loop playsinline preload="metadata"{% if settings_obj.portfolio_hero_image %} poster="{{ settings_obj.portfolio_hero_image.url }}"{% endif %}>
+      <source src="{{ settings_obj.portfolio_hero_video.url }}" type="video/mp4">
+    </video>
+  </div>
+  {% elif hero_video_static %}
+  <div class="pf-hero-media" aria-hidden="true">
+    <video autoplay muted loop playsinline preload="metadata"{% if settings_obj.portfolio_hero_image %} poster="{{ settings_obj.portfolio_hero_image.url }}"{% endif %}>
+      <source src="{{ hero_video_static }}" type="video/mp4">
+    </video>
+  </div>
+  {% endif %}
+  <div class="pf-hero-overlay"></div>
+  <div class="pf-hero-inner">
+    <span class="pf-kicker">Antes del evento</span>
+    <h1 class="pf-serif">Requisitos y política de cumplimiento</h1>
+    <p>
+      La granizadora solo funciona si el punto cumple estas condiciones.
+      Léelas antes del evento. Si algo no se cumple, el servicio no arranca o la máquina no graniza.
+    </p>
+    <div class="pf-hero-ctas">
+      <a class="pf-btn-gold" href="#pago">Ver requisitos</a>
+      {% if wa_cta %}
+      <a class="pf-btn-ghost" href="{{ wa_cta }}" target="_blank" rel="noopener">Confirmar por WhatsApp</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<nav class="pf-facts" aria-label="Resumen">
+  <a class="pf-fact" href="#pago"><b>01</b><span>Pago completo</span></a>
+  <a class="pf-fact" href="#devolucion"><b>02</b><span>Devolución</span></a>
+  <a class="pf-fact" href="#aplazamiento"><b>03</b><span>3 días antes</span></a>
+  <a class="pf-fact" href="#energia"><b>04</b><span>110 voltios</span></a>
+  <a class="pf-fact" href="#distancia"><b>05</b><span>Máximo 10 metros</span></a>
+  <a class="pf-fact" href="#llegada"><b>06</b><span>Listo al llegar</span></a>
+  <a class="pf-fact" href="#luz"><b>07</b><span>$10.000 por hora</span></a>
+</nav>
+
+<section class="pf-section" id="pago">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Pago</span>
+      <h2 class="pf-serif">Primero se paga el servicio completo.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        El servicio no inicia hasta que el valor completo esté pagado. No basta un abono
+        ni un pago parcial el día del evento.
+      </p>
+      <p>
+        Mientras el saldo no esté cubierto, el operario no empieza y la máquina no se pone
+        en marcha. El tiempo del servicio sí corre: la espera del pago cuenta dentro de la hora contratada.
+      </p>
+      <div class="pf-note">Sin el pago completo, el servicio no inicia.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section pf-alt" id="devolucion">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Devolución</span>
+      <h2 class="pf-serif">No se devuelven abonos ni pagos, salvo falla nuestra.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        No se hacen devoluciones de abonos parciales ni del pago total. Cancelar, cambiar de opinión
+        o no usar el servicio no devuelve el dinero.
+      </p>
+      <p>
+        <strong>Solo si la falla es de MixLab.</strong> Si nosotros no podemos prestar el servicio,
+        se devuelve el 100%. Si el servicio ya empezó y lo cortamos por una falla de nuestra máquina,
+        se devuelve solo el tiempo que no se prestó.
+      </p>
+      <p>
+        Una falla del punto, del voltaje o de la luz del lugar no es falla nuestra. Tampoco lo es
+        que el punto no esté listo o quede a más de 10 metros. En esos casos el servicio no inicia,
+        el tiempo sí corre y el dinero no se devuelve.
+      </p>
+      <div class="pf-note">Sin falla de MixLab, no hay devolución del abono ni del pago completo.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section" id="aplazamiento">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Aplazamiento</span>
+      <h2 class="pf-serif">Mover la fecha pide 3 días de anticipación.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        El aplazamiento se solicita por WhatsApp, mínimo 3 días antes del servicio.
+        Si se pide a tiempo, la fecha se mueve una sola vez. El dinero ya pagado queda
+        abonado al nuevo servicio. No hay cobro extra si el servicio es el mismo.
+      </p>
+      <p>
+        La nueva fecha la confirma MixLab, según disponibilidad. Si esa fecha tiene otro valor,
+        la diferencia se paga antes de iniciar. La nueva fecha vuelve a cumplir energía, distancia y punto listo.
+      </p>
+      <p>
+        Si pides el aplazamiento con menos de 3 días, no se mueve la fecha.
+        La reserva se pierde y el dinero no se reembolsa.
+      </p>
+      <div class="pf-note">Menos de 3 días: no hay aplazamiento y no hay devolución.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section pf-alt" id="energia">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Energía</span>
+      <h2 class="pf-serif">La máquina es de 110 voltios.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        El punto donde se conecta la granizadora tiene que ser de 110 V.
+        Revísalo en el tomacorriente del lugar, no en otro sector del evento.
+      </p>
+      <p>
+        Si el punto es de otro voltaje, la máquina no graniza. No hay adaptación en el sitio
+        ni se cambia el equipo por uno de otro voltaje el mismo día.
+      </p>
+      <div class="pf-note">Si el punto no es de 110 V, la máquina no graniza.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section" id="distancia">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Distancia</span>
+      <h2 class="pf-serif">El punto queda a máximo 10 metros.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        Mide desde el tomacorriente hasta el lugar exacto donde va a quedar la máquina.
+        Esa distancia no puede pasar de 10 metros.
+      </p>
+      <p>
+        No cuenta la distancia hasta la entrada, la cocina o el salón. Cuenta hasta la máquina.
+        Si el punto queda más lejos, el cable no alcanza y no se puede instalar ahí.
+      </p>
+      <div class="pf-note">Más de 10 metros: el cable no alcanza.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section pf-alt" id="llegada">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Llegada</span>
+      <h2 class="pf-serif">El punto tiene que estar listo.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        Cuando llega el operario, el tomacorriente ya debe estar libre, accesible y de 110 V,
+        a máximo 10 metros de la máquina.
+      </p>
+      <p>
+        No se espera a que lo habiliten, lo cambien de lugar o terminen una instalación.
+        Si al llegar no está listo, no se puede montar la granizadora en ese punto.
+      </p>
+      <div class="pf-note">El punto de energía debe estar listo antes de que llegue el operario.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section" id="luz">
+  <div class="pf-section-inner pf-block">
+    <div>
+      <span class="pf-kicker">Fallos de luz</span>
+      <h2 class="pf-serif">Después de 6 horas, cada hora se cobra.</h2>
+    </div>
+    <div class="pf-copy">
+      <p>
+        Si se va la luz y por eso el servicio se alarga, las primeras 6 horas de esa extensión
+        no generan cobro adicional.
+      </p>
+      <p>
+        A partir de ahí, cada hora extra se paga al operario. El valor es de $10.000 por hora.
+        El tiempo se cuenta por el rato que el operario tiene que quedarse de más por la falla,
+        no por un corte de unos minutos que no alarga el servicio.
+      </p>
+      <div class="pf-note">Más de 6 horas por fallos de luz: $10.000 al operario por cada hora.</div>
+    </div>
+  </div>
+</section>
+
+<section class="pf-section pf-close" id="confirmar">
+  <div class="pf-section-inner">
+    <span class="pf-kicker">Para el día del evento</span>
+    <h2 class="pf-serif">Confirma el punto antes de que lleguemos.</h2>
+    <p>
+      Primero se paga el servicio completo. El dinero no se devuelve, salvo que la falla sea de MixLab.
+      Aplazar la fecha se pide con 3 días de anticipación.
+      110 voltios, a máximo 10 metros y listo al llegar. Si la luz alarga el servicio más de 6 horas,
+      cada hora extra son $10.000 para el operario.
+    </p>
+    {% if wa_cta %}
+    <a class="pf-btn-gold" href="{{ wa_cta }}" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

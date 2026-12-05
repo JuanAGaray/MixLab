@@ -1643,6 +1643,24 @@ class ComboBookingMachine(models.Model):
         return f'{self.quantity} × {self.name}'
 
 
+class MachineCityStock(models.Model):
+    """Cuántas máquinas de evento hay en un departamento."""
+
+    department = models.CharField(max_length=120, verbose_name='Departamento')
+    department_key = models.CharField(max_length=120, unique=True, verbose_name='Departamento normalizado')
+    quantity = models.PositiveIntegerField(default=0, verbose_name='Máquinas')
+    notes = models.CharField(max_length=255, blank=True, default='', verbose_name='Notas')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Inventario de máquinas por departamento'
+        verbose_name_plural = 'Inventario de máquinas por departamento'
+        ordering = ['department', 'id']
+
+    def __str__(self):
+        return f'{self.department}: {self.quantity}'
+
+
 class RentalContractRequirements(models.Model):
     """Requisitos previos al contrato: firmas digitales, fotos de cédula y onboarding del cliente."""
 
@@ -2308,9 +2326,16 @@ class SiteSettings(models.Model):
     )
     wa_n8n_webhook_url = models.URLField(
         blank=True,
-        default='https://n8n.kodeuniverse.com/webhook/3348dc35-81fc-40cf-aae1-47f29e1caeb7',
+        default='https://automations-n8n.8rktet.easypanel.host/webhook/730e80df-f9fd-4b26-bbbe-8d380d45a14c',
         verbose_name='Webhook n8n (WhatsApp)',
         help_text='URL de producción del webhook n8n que envía mensajes a WhatsApp.',
+    )
+    wa_n8n_api_key = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='Clave API n8n',
+        help_text='Se envía en el encabezado x-api-key de cada solicitud al webhook.',
     )
     wa_n8n_phone = models.CharField(
         max_length=80,
@@ -3407,6 +3432,14 @@ from store.dian.models import (  # noqa: E402, F401
 )
 
 # MixLab Managers — ejecución y productividad
+from store.inbox_models import (  # noqa: E402, F401
+    InboxAlert,
+    N8nConversation,
+    N8nConversationAnalysis,
+    N8nCustomer,
+    N8nMessage,
+    N8nOpportunity,
+)
 from store.managers_models import (  # noqa: E402, F401
     ActivityCategory,
     ActivityInstance,

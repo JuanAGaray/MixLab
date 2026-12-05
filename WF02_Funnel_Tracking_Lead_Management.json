@@ -1,0 +1,525 @@
+{
+  "name": "WF02 — Funnel Tracking & Lead Management",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wf02-funnel-tracking",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -1200,
+        200
+      ],
+      "id": "dc3c167c-0e56-440f-be8c-8ff9b3e85d7c",
+      "name": "Webhook — Supabase Messages",
+      "webhookId": "c412c392-6d70-42d0-bbb3-d44dd8671a43"
+    },
+    {
+      "parameters": {
+        "jsCode": "const root = $input.first().json ?? {};\nconst body =\n  root.body && typeof root.body === 'object' && !Array.isArray(root.body)\n    ? root.body\n    : root;\n\nconst eventType = body.type ?? body.eventType ?? null;\nconst table = body.table ?? null;\n\nif (eventType && String(eventType).toUpperCase() !== 'INSERT') {\n  return [];\n}\nif (table && String(table) !== 'n8n_messages') {\n  return [];\n}\n\nconst record =\n  body.record ??\n  body.payload?.record ??\n  body.data?.record ??\n  null;\n\nconst source =\n  record && typeof record === 'object'\n    ? record\n    : body.id != null && (body.conversation_id != null || body.customer_id != null)\n      ? body\n      : null;\n\nif (!source || typeof source !== 'object') {\n  return [];\n}\n\nfunction asBool(value) {\n  if (value === true || value === false) return value;\n  if (value === null || value === undefined || value === '') return false;\n  const text = String(value).trim().toLowerCase();\n  return text === 'true' || text === 't' || text === '1' || text === 'yes';\n}\n\nfunction asId(value) {\n  if (value === null || value === undefined || value === '') return null;\n  const number = Number(value);\n  if (!Number.isFinite(number) || number <= 0) return null;\n  return number;\n}\n\nconst metadata =\n  source.metadata && typeof source.metadata === 'object' && !Array.isArray(source.metadata)\n    ? source.metadata\n    : {};\n\nconst messageId = asId(source.id);\nconst conversationId = asId(source.conversation_id);\nconst customerId = asId(source.customer_id);\n\nif (!messageId || !conversationId || !customerId) {\n  return [];\n}\n\nreturn [{\n  json: {\n    message_id: messageId,\n    external_message_id: source.external_id ?? null,\n    customer_id: customerId,\n    conversation_id: conversationId,\n    content: source.content == null ? '' : String(source.content),\n    message_type: source.message_type == null ? 'text' : String(source.message_type),\n    sender_type: source.sender_type == null ? null : String(source.sender_type),\n    is_incoming: asBool(source.is_incoming),\n    is_automated: asBool(source.is_automated),\n    timestamp: source.timestamp || source.created_at || new Date().toISOString(),\n    metadata,\n    lead_source: metadata.lead_source ?? null,\n    original_message: source,\n    opportunity_key: 'wf02-conversation-' + conversationId,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        200
+      ],
+      "id": "db68f225-35e4-46eb-bb7a-f80e6ab8980b",
+      "name": "Normalize Funnel Event"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7ce87ee4-e63c-491c-b3fd-bc4e153a3318",
+              "leftValue": "={{ $json.is_incoming === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7a97ba44-89f8-4988-91dc-b27d3dddfc9b",
+              "leftValue": "={{ $json.is_automated !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "461b1bb1-cd4b-4150-b305-f13e5f6bf2ef",
+              "leftValue": "={{ $json.customer_id != null && $json.customer_id !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "5987ea81-6be7-414f-a383-1b04687542c6",
+              "leftValue": "={{ $json.conversation_id != null && $json.conversation_id !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -720,
+        200
+      ],
+      "id": "b5df52b0-2e4b-4ac0-a94a-bed010157857",
+      "name": "IF — Incoming Message"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "n8n_opportunities",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "external_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Funnel Event').first().json.opportunity_key }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        80
+      ],
+      "id": "668236b9-2f21-4d67-b6f8-7d33ad24be64",
+      "name": "Find Opportunity",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "RSF8agaZERNTSIOv",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9882ec72-fd5e-4aef-9ef0-be0c1660d32e",
+              "leftValue": "={{ !!$json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -240,
+        80
+      ],
+      "id": "97d42264-f4e7-4f84-9a09-423c00884e82",
+      "name": "IF — Opportunity Exists"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $('Normalize Funnel Event').first().json;\nconst opportunity = $input.first().json;\n\nif (!opportunity || !opportunity.id) {\n  return [];\n}\n\nconst existing =\n  opportunity.metadata &&\n  typeof opportunity.metadata === 'object' &&\n  !Array.isArray(opportunity.metadata)\n    ? opportunity.metadata\n    : {};\n\nconst metadata = {\n  ...existing,\n  last_message_at: event.timestamp,\n  last_message_id: event.message_id,\n  last_message_type: event.message_type,\n  last_message_is_incoming: true,\n  last_activity_source: 'whatsapp',\n};\n\nreturn [{\n  json: {\n    id: opportunity.id,\n    metadata,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -40
+      ],
+      "id": "81cbf97e-a936-4b6c-bc4a-064d5488fd0b",
+      "name": "Prepare Activity Update"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "n8n_opportunities",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "metadata",
+              "fieldValue": "={{ $json.metadata }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -40
+      ],
+      "id": "d28ad6a9-0640-4577-8a3e-22ab9b6c4e53",
+      "name": "Update Opportunity Activity",
+      "credentials": {
+        "supabaseApi": {
+          "id": "RSF8agaZERNTSIOv",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "n8n_opportunities",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "customer_id",
+              "fieldValue": "={{ $('Normalize Funnel Event').first().json.customer_id }}"
+            },
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Normalize Funnel Event').first().json.conversation_id }}"
+            },
+            {
+              "fieldId": "external_id",
+              "fieldValue": "={{ $('Normalize Funnel Event').first().json.opportunity_key }}"
+            },
+            {
+              "fieldId": "current_stage",
+              "fieldValue": "new_lead"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "open"
+            },
+            {
+              "fieldId": "currency",
+              "fieldValue": "COP"
+            },
+            {
+              "fieldId": "first_contact_at",
+              "fieldValue": "={{ $('Normalize Funnel Event').first().json.timestamp }}"
+            },
+            {
+              "fieldId": "metadata",
+              "fieldValue": "={{ Object.assign({ source: 'whatsapp', channel: 'whatsapp', first_message_id: $('Normalize Funnel Event').first().json.message_id, first_message_type: $('Normalize Funnel Event').first().json.message_type, first_message_timestamp: $('Normalize Funnel Event').first().json.timestamp, lead_source: $('Normalize Funnel Event').first().json.lead_source }, $('Normalize Funnel Event').first().json.metadata && typeof $('Normalize Funnel Event').first().json.metadata === 'object' ? { message_metadata: $('Normalize Funnel Event').first().json.metadata } : {}) }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "id": "08099493-980d-4726-93df-26e215116567",
+      "name": "Create Opportunity",
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "supabaseApi": {
+          "id": "RSF8agaZERNTSIOv",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "n8n_opportunities",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "external_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize Funnel Event').first().json.opportunity_key }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        400
+      ],
+      "id": "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+      "name": "Recover Existing Opportunity",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "RSF8agaZERNTSIOv",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-f5a6-4789-b012-456789abcdef",
+              "leftValue": "={{ !!$json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        400
+      ],
+      "id": "c1d2e3f4-a5b6-4789-c012-56789abcdef0",
+      "name": "IF — Recovered Opportunity"
+    },
+    {
+      "parameters": {
+        "tableId": "n8n_funnel_events",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "opportunity_id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Normalize Funnel Event').first().json.conversation_id }}"
+            },
+            {
+              "fieldId": "new_stage",
+              "fieldValue": "new_lead"
+            },
+            {
+              "fieldId": "change_source",
+              "fieldValue": "system"
+            },
+            {
+              "fieldId": "reason",
+              "fieldValue": "New WhatsApp commercial opportunity created"
+            },
+            {
+              "fieldId": "confidence",
+              "fieldValue": "1"
+            },
+            {
+              "fieldId": "evidence",
+              "fieldValue": "={{ String($('Normalize Funnel Event').first().json.content || '').slice(0, 500) }}"
+            },
+            {
+              "fieldId": "changed_by",
+              "fieldValue": "WF02"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        240
+      ],
+      "id": "d1e2f3a4-b5c6-4789-d012-6789abcdef01",
+      "name": "Register Funnel Event",
+      "credentials": {
+        "supabaseApi": {
+          "id": "RSF8agaZERNTSIOv",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook — Supabase Messages": {
+      "main": [
+        [
+          {
+            "node": "Normalize Funnel Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Funnel Event": {
+      "main": [
+        [
+          {
+            "node": "IF — Incoming Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Incoming Message": {
+      "main": [
+        [
+          {
+            "node": "Find Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Find Opportunity": {
+      "main": [
+        [
+          {
+            "node": "IF — Opportunity Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Opportunity Exists": {
+      "main": [
+        [
+          {
+            "node": "Prepare Activity Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Activity Update": {
+      "main": [
+        [
+          {
+            "node": "Update Opportunity Activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Register Funnel Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recover Existing Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recover Existing Opportunity": {
+      "main": [
+        [
+          {
+            "node": "IF — Recovered Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Recovered Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Prepare Activity Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "08099493-980d-4726-93df-26e215116567",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

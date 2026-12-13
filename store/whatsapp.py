@@ -1,11 +1,117 @@
-"""Contacto WhatsApp: número de celular o usuario (@usuario)."""
+"""Contacto WhatsApp: número de celular o usuario (@usuario) + plantillas comerciales."""
 
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from urllib.parse import quote
 
 _USERNAME_RE = re.compile(r'^[a-z][a-z0-9._]{2,34}$')
+
+
+# ---------------------------------------------------------------------------
+# Plantillas comerciales de cotización (centralizadas)
+# ---------------------------------------------------------------------------
+
+WA_QUOTE_WITHOUT_BOOKING = """\
+¡Hola, {nombre}! 👋
+
+¡Gracias por considerar a MixLab para tu evento! 🥳
+
+Te compartimos tu cotización *{numero_cotizacion}* por un valor de *{valor_total}*.
+
+📎 Encontrarás todos los detalles de nuestra propuesta en el PDF adjunto.
+
+¿Te gustaría avanzar con esta propuesta y consultar la disponibilidad de tu fecha?
+
+¡Estamos listos para llevar una experiencia refrescante a tu evento! 🍹
+
+*Equipo MixLab*"""
+
+WA_QUOTE_WITH_BOOKING = """\
+¡Hola, {nombre}! 👋
+
+¡Nos alegra ser parte de tu próximo evento! 🥳
+
+Te compartimos la cotización *{numero_cotizacion}*, correspondiente a tu evento programado para el *{fecha_evento}*.
+
+💰 Valor total: *{valor_total}*
+
+📎 Adjuntamos el PDF con el detalle de los productos y servicios contratados.
+
+Si tienes alguna inquietud o deseas realizar algún ajuste en tu propuesta, estamos aquí para ayudarte.
+
+¡En MixLab nos encargamos de ponerle sabor a tu celebración! 🍹
+
+*Equipo MixLab*"""
+
+
+def format_wa_money(amount) -> str:
+    """Pesos colombianos para WhatsApp: $307.000 COP (sin decimales innecesarios)."""
+    try:
+        value = Decimal(str(amount or 0))
+    except Exception:
+        return f'${amount} COP'
+    # Sin centavos si es entero; si no, 2 decimales con formato CO
+    if value == value.to_integral_value():
+        whole = f'{int(value):,}'.replace(',', '.')
+        return f'${whole} COP'
+    # 1.234.567,89
+    quantized = value.quantize(Decimal('0.01'))
+    sign = '-' if quantized < 0 else ''
+    quantized = abs(quantized)
+    pesos, cents = f'{quantized:.2f}'.split('.')
+    pesos = f'{int(pesos):,}'.replace(',', '.')
+    return f'{sign}${pesos},{cents} COP'
+
+
+def format_wa_event_date(event_date, event_time=None) -> str:
+    """Fecha legible para el mensaje (ej: 25/12/2026 a las 16:00)."""
+    if not event_date:
+        return ''
+    try:
+        date_txt = event_date.strftime('%d/%m/%Y')
+    except Exception:
+        date_txt = str(event_date)
+    if event_time:
+        try:
+            date_txt = f"{date_txt} a las {event_time.strftime('%H:%M')}"
+        except Exception:
+            pass
+    return date_txt
+
+
+def build_quotation_share_message(
+    *,
+    client_name: str,
+    quotation_id,
+    total,
+    event_date=None,
+    event_time=None,
+    has_booking: bool = False,
+) -> str:
+    """
+    Elige plantilla según exista reserva/agenda real (fecha de evento en booking).
+    No asume reserva solo por notas o menciones en texto.
+    """
+    nombre = (client_name or '').strip() or 'cliente'
+    # Primer nombre para tono más cercano
+    first = nombre.split()[0] if nombre else 'cliente'
+    numero = f'COT-{quotation_id}'
+    valor = format_wa_money(total)
+    if has_booking and event_date:
+        fecha = format_wa_event_date(event_date, event_time)
+        return WA_QUOTE_WITH_BOOKING.format(
+            nombre=first,
+            numero_cotizacion=numero,
+            valor_total=valor,
+            fecha_evento=fecha,
+        ).strip()
+    return WA_QUOTE_WITHOUT_BOOKING.format(
+        nombre=first,
+        numero_cotizacion=numero,
+        valor_total=valor,
+    ).strip()
 
 
 def is_wa_username(raw: str) -> bool:

@@ -1,30 +1,347 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 {% load store_tags %}
 
 {% block title %}Dashboard de Inventario - Frozz{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
+.inv-map {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1.5rem;
+}
+.inv-map-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.95rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    text-decoration: none !important;
+    color: inherit !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+    min-height: 100%;
+}
+.inv-map-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    border-color: #cbd5e1;
+}
+.inv-map-card .inv-map-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.inv-map-card h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+}
+.inv-map-card p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: #64748b;
+    line-height: 1.35;
+    flex: 1;
+}
+.inv-map-card .inv-map-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.15rem;
+}
+.inv-map-card .inv-map-chip {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+}
+.inv-map-card.is-sale .inv-map-kicker { color: #0F6FFF; }
+.inv-map-card.is-rental .inv-map-kicker { color: #7c3aed; }
+.inv-map-card.is-combo .inv-map-kicker { color: #047857; }
+.inv-map-card.is-sale { border-top: 3px solid #0F6FFF; }
+.inv-map-card.is-rental { border-top: 3px solid #7c3aed; }
+.inv-map-card.is-combo { border-top: 3px solid #047857; }
+
+.inv-cat-block { margin-bottom: .85rem; }
+.inv-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: 0 0 .4rem;
+  padding-bottom: .25rem;
+  border-bottom: 1px solid #eef2f7;
+}
+.inv-cat-title {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: 0;
+  font-size: .78rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+.inv-btn-del-category {
+  padding: .05rem .28rem;
+  font-size: .72rem;
+  line-height: 1;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: .3rem;
+}
+.inv-btn-del-category:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+.inv-cat-actions {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex-shrink: 0;
+}
+.inv-cat-count {
+  font-size: .65rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.inv-btn-add-product {
+  font-size: .65rem;
+  font-weight: 700;
+  padding: .18rem .45rem;
+  border-radius: .4rem;
+  line-height: 1.2;
+}
+.inv-add-category-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0 .25rem;
+}
+.inv-btn-add-category {
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .45rem .9rem;
+  border-style: dashed;
+}
+.inv-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: .45rem;
+}
+.inv-prod-card {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  background: #fff;
+  border: 1px solid #e8edf3;
+  border-radius: .55rem;
+  overflow: hidden;
+  transition: border-color .12s ease, box-shadow .12s ease, opacity .15s ease, filter .15s ease;
+}
+.inv-prod-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15,23,42,.06);
+}
+.inv-prod-card.is-inactive {
+  opacity: .62;
+  filter: grayscale(.85);
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  box-shadow: none;
+}
+.inv-prod-card.is-inactive:hover {
+  border-color: #cbd5e1;
+  box-shadow: none;
+}
+.inv-inactive-wrap {
+  margin-top: .55rem;
+  padding-top: .45rem;
+  border-top: 1px dashed #e2e8f0;
+}
+.inv-inactive-wrap.is-empty { display: none; }
+.inv-inactive-label {
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin: 0 0 .35rem;
+}
+.inv-prod-media {
+  display: block;
+  flex: 0 0 56px;
+  width: 56px;
+  height: auto;
+  min-height: 72px;
+  align-self: stretch;
+  object-fit: cover;
+  background: #f1f5f9;
+}
+.inv-prod-media.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #cbd5e1;
+  font-size: 1rem;
+}
+.inv-prod-body {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  padding: .4rem .5rem .4rem .45rem;
+  min-width: 0;
+  flex: 1;
+}
+.inv-prod-name {
+  margin: 0;
+  font-size: .72rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.inv-prod-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.inv-prod-name a:hover { color: #0F6FFF; }
+.inv-prod-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .4rem;
+}
+.inv-prod-chip {
+  font-size: .58rem;
+  font-weight: 700;
+  padding: .08rem .3rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+}
+.inv-prod-chip.is-stock-low {
+  background: #fef3c7;
+  color: #92400e;
+}
+.inv-prod-chip.is-stock-ok {
+  background: #ecfdf5;
+  color: #047857;
+}
+.inv-prod-prices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .55rem;
+  margin: 0;
+  font-size: .62rem;
+  color: #64748b;
+  line-height: 1.2;
+}
+.inv-prod-price-box {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .2rem;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.inv-prod-price-box span {
+  display: inline;
+  font-size: .58rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #94a3b8;
+}
+.inv-prod-price-box strong {
+  font-size: .68rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.inv-prod-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem;
+  margin-top: auto;
+  padding-top: .1rem;
+}
+.inv-prod-foot .form-check { min-height: 0; padding-left: 1.7em; }
+.inv-prod-foot .form-check-input {
+  width: 1.5em;
+  height: .85em;
+  margin-top: .1em;
+}
+.inv-prod-actions {
+  display: flex;
+  gap: 0;
+}
+.inv-prod-actions .btn {
+  padding: .1rem .28rem;
+  font-size: .68rem;
+  line-height: 1;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+}
+.inv-prod-actions .btn:hover { color: #0F6FFF; background: #f1f5f9; }
+.inv-prod-actions .btn.text-danger:hover { color: #dc2626; background: #fef2f2; }
+.inv-empty {
+  text-align: center;
+  color: #64748b;
+  padding: 1.25rem 1rem;
+  background: #fff;
+  border: 1px dashed #e2e8f0;
+  border-radius: .55rem;
+}
+
 .inv-section {
     margin-bottom: 2.5rem;
+    scroll-margin-top: 1rem;
 }
 .inv-section-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
     margin-bottom: 0.85rem;
+}
+.inv-section-copy {
+    max-width: 42rem;
 }
 .inv-section-title {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin: 0;
+    margin: 0 0 0.25rem;
     font-size: 1.05rem;
     font-weight: 700;
     color: #0f172a;
+}
+.inv-section-help {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #64748b;
+    line-height: 1.4;
 }
 .inv-section-badge {
     font-size: 0.72rem;
@@ -44,6 +361,35 @@
 .inv-section-badge.is-combo {
     background: #ecfdf5;
     color: #047857;
+}
+.inv-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+    margin: 0 0 1rem;
+}
+.inv-compare-card {
+    border-radius: 0.85rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px dashed #cbd5e1;
+    background: #f8fafc;
+}
+.inv-compare-card strong {
+    display: block;
+    font-size: 0.82rem;
+    margin-bottom: 0.2rem;
+    color: #0f172a;
+}
+.inv-compare-card span {
+    font-size: 0.78rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+.inv-compare-card.is-rental { border-color: #c4b5fd; background: #faf5ff; }
+.inv-compare-card.is-combo { border-color: #6ee7b7; background: #ecfdf5; }
+@media (max-width: 991.98px) {
+    .inv-map { grid-template-columns: 1fr; }
+    .inv-compare { grid-template-columns: 1fr; }
 }
 
 .stat-bar {
@@ -130,29 +476,64 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-5">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <h2 class="h5 mb-0 fw-normal text-muted">Inventario</h2>
-        <div class="d-flex gap-2">
-            <a href="{% url 'store:inventory_list' %}" class="btn btn-sm btn-outline-secondary">Ver todos</a>
-            <a href="{% url 'store:inventory_combo_create' %}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-boxes"></i> Nuevo combo
-            </a>
+    <header class="ops-page-head">
+        <div>
+            <p class="ops-eyebrow">Operación</p>
+            <h1 class="ops-title">Inventario</h1>
+            <p class="ops-subtitle">
+                Solo productos de venta (insumos y artículos). Equipos y el Paquete de Eventos están en el menú Operación.
+            </p>
+        </div>
+        <div class="ops-head-actions">
             <a href="{% url 'store:inventory_create' %}" class="btn btn-sm btn-primary">
                 <i class="bi bi-plus"></i> Nuevo producto
             </a>
         </div>
+    </header>
+
+    <div class="inv-map" aria-label="Atajos de operación">
+        <a class="inv-map-card is-sale" href="#venta">
+            <span class="inv-map-kicker"><i class="bi bi-bag-check"></i> Aquí</span>
+            <h2>Productos de venta</h2>
+            <p>Insumos y artículos que se venden y descuentan stock.</p>
+            <div class="inv-map-meta">
+                <span class="inv-map-chip">{{ sale_stats.total }} productos</span>
+                <span class="inv-map-chip">{{ sale_stats.low_stock }} stock bajo</span>
+            </div>
+        </a>
+        <a class="inv-map-card is-rental" href="{% url 'store:inventory_equipment' %}">
+            <span class="inv-map-kicker"><i class="bi bi-tools"></i> Operación</span>
+            <h2>Equipos individuales</h2>
+            <p>Piezas sueltas de alquiler (stock, tarifas). Abrir módulo aparte.</p>
+            <div class="inv-map-meta">
+                <span class="inv-map-chip">{{ rental_stats.total }} equipos</span>
+                <span class="inv-map-chip">Ir a equipos →</span>
+            </div>
+        </a>
+        <a class="inv-map-card is-combo" href="{% url 'store:event_portfolio_agenda' %}">
+            <span class="inv-map-kicker"><i class="bi bi-calendar2-event"></i> Operación</span>
+            <h2>Paquete de Eventos</h2>
+            <p>Agenda única del portafolio: todos los eventos cotizados y agendados.</p>
+            <div class="inv-map-meta">
+                <span class="inv-map-chip">Agenda operativa</span>
+                <span class="inv-map-chip">Ir a eventos →</span>
+            </div>
+        </a>
     </div>
 
     {# ─────────── VENTA ─────────── #}
     <section class="inv-section" id="venta">
         <div class="inv-section-header">
-            <h3 class="inv-section-title">
-                <i class="bi bi-bag-check text-primary"></i>
-                Productos de venta
-                <span class="inv-section-badge is-sale">Venta</span>
-            </h3>
+            <div class="inv-section-copy">
+                <h3 class="inv-section-title">
+                    <i class="bi bi-bag-check text-primary"></i>
+                    Productos de venta
+                    <span class="inv-section-badge is-sale">Venta</span>
+                </h3>
+                <p class="inv-section-help">Lo que se vende al cliente y baja del stock. No se agenda en calendario.</p>
+            </div>
         </div>
 
     <div class="stat-bar">
@@ -197,397 +578,797 @@
             </div>
         </div>
 
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0 inv-table">
-                            <thead class="small text-muted">
-                                <tr>
-                                    <th>Nombre</th>
-                                    <th>Categoría</th>
-                                    <th>Stock</th>
-                                    <th>Costo compra</th>
-                                    <th>Precio venta</th>
-                                    <th>Estado</th>
-                                    <th style="width: 1px;"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                            {% for product in sale_page_obj %}
-                                <tr>
-                                    <td>
-                                        <div class="d-flex align-items-center">
-                                            {% if product.image %}
-                                            <img src="{{ product.image.url }}" alt="{{ product.name }}" class="rounded me-2" style="width: 36px; height: 36px; object-fit: cover;">
-                                            {% else %}
-                                            <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                                <i class="bi bi-image text-muted" style="font-size: 0.7rem;"></i>
-                                            </div>
-                                            {% endif %}
-                                                <a href="{% url 'store:inventory_detail' product.id %}" class="text-decoration-none text-dark fw-medium">{{ product.name }}</a>
-                                        </div>
-                                    </td>
-                                    <td class="small">{{ product.category.name }}</td>
-                                    <td class="small">
-                                        {% if product.stock < 5 %}
-                                        <span class="stock-low">{{ product.stock }}</span>
-                                        {% else %}
-                                        {{ product.stock }}
-                                        {% endif %}
-                                    </td>
-                                    <td class="small">{{ product.purchase_cost|pesos_colombianos }}</td>
-                                    <td class="small">
-                                        {% if product.has_discount %}
-                                        <span class="text-decoration-line-through text-muted">{{ product.price|pesos_colombianos }}</span>
-                                        <span class="text-primary">{{ product.promotional_price|pesos_colombianos }}</span>
-                                        <small class="text-danger">-{{ product.discount_percentage }}%</small>
-                                        {% else %}
-                                        {{ product.price|pesos_colombianos }}
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <form action="{% url 'store:inventory_toggle_available' product.id %}" method="get" class="d-inline">
-                                            <input type="hidden" name="next" value="dashboard">
-                                        {% if request.GET.sale_page %}<input type="hidden" name="sale_page" value="{{ request.GET.sale_page }}">{% endif %}
-                                        {% if request.GET.rental_page %}<input type="hidden" name="rental_page" value="{{ request.GET.rental_page }}">{% endif %}
-                                            <div class="form-check form-switch mb-0">
-                                                <input class="form-check-input" type="checkbox" {% if product.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
-                                            </div>
-                                        </form>
-                                    </td>
-                                    <td class="text-end" style="min-width: 100px;">
-                                        <div class="row-actions d-inline-flex align-items-center justify-content-end">
-                                        <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
-                                        <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
-                                        <a href="{% url 'store:inventory_duplicate' product.id %}" class="btn btn-light btn-sm" title="Duplicar"><i class="bi bi-copy"></i></a>
-                                        <a href="{% url 'store:inventory_delete' product.id %}" class="btn btn-light btn-sm text-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
-                                        </div>
-                                    </td>
-                                </tr>
-                                {% empty %}
-                                <tr>
-                                    <td colspan="7" class="text-center text-muted py-4">
-                                    No hay productos de venta. <a href="{% url 'store:inventory_create' %}">Crear producto</a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+            {% for group in sale_by_category %}
+            <section class="inv-cat-block" {% if group.id %}data-category-id="{{ group.id }}"{% endif %}>
+              <div class="inv-cat-head">
+                <h4 class="inv-cat-title">
+                  {{ group.name }}
+                  {% if request.user.is_superuser and group.id %}
+                  <button type="button"
+                          class="inv-btn-del-category"
+                          title="Eliminar categoría"
+                          data-bs-toggle="modal"
+                          data-bs-target="#invDeleteCategoryModal"
+                          data-delete-url="{% url 'store:inventory_delete_category' group.id %}"
+                          data-category-id="{{ group.id }}"
+                          data-category-name="{{ group.name }}"
+                          data-products-count="{{ group.products|length }}">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                  {% endif %}
+                </h4>
+                <div class="inv-cat-actions">
+                  <span class="inv-cat-count" data-cat-count>{{ group.products|length }} producto{{ group.products|length|pluralize:"s" }}</span>
+                  {% if group.id %}
+                  <button type="button"
+                          class="btn btn-outline-primary inv-btn-add-product"
+                          data-bs-toggle="modal"
+                          data-bs-target="#invQuickProductModal"
+                          data-category-id="{{ group.id }}"
+                          data-category-name="{{ group.name }}">
+                    <i class="bi bi-plus-lg"></i> Producto
+                  </button>
+                  {% endif %}
                 </div>
-                {% if sale_page_obj.has_other_pages %}
-                <nav class="p-3 border-top">
-                    <ul class="pagination pagination-sm mb-0 justify-content-center">
-                        {% if sale_page_obj.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link" href="?sale_page={{ sale_page_obj.previous_page_number }}{% if request.GET.rental_page %}&rental_page={{ request.GET.rental_page }}{% endif %}#venta">Anterior</a>
-                        </li>
-                        {% endif %}
-                        <li class="page-item disabled">
-                            <span class="page-link">{{ sale_page_obj.number }} / {{ sale_page_obj.paginator.num_pages }}</span>
-                        </li>
-                        {% if sale_page_obj.has_next %}
-                        <li class="page-item">
-                            <a class="page-link" href="?sale_page={{ sale_page_obj.next_page_number }}{% if request.GET.rental_page %}&rental_page={{ request.GET.rental_page }}{% endif %}#venta">Siguiente</a>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </nav>
-                {% endif %}
-            </div>
-        </div>
-    </section>
-
-    {# ─────────── ALQUILER ─────────── #}
-    <section class="inv-section" id="alquiler">
-        <div class="inv-section-header">
-            <h3 class="inv-section-title">
-                <i class="bi bi-tools" style="color:#7c3aed;"></i>
-                Equipos de alquiler
-                <span class="inv-section-badge is-rental">Alquiler</span>
-            </h3>
-        </div>
-
-        <div class="stat-bar">
-            <div class="stat-item">
-                <span class="stat-value">{{ rental_stats.total }}</span>
-                <span class="stat-label">Equipos</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value">{{ rental_stats.available }}</span>
-                <span class="stat-label">Disponibles</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value">{{ rental_stats.unavailable }}</span>
-                <span class="stat-label">No disponibles</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value">{{ rental_stats.units }}</span>
-                <span class="stat-label">Unidades (stock)</span>
-            </div>
-        </div>
-
-        <div class="money-bar">
-            <div class="money-card is-commercial">
-                <span class="money-label">Valor comercial total</span>
-                <div class="money-value">{{ rental_stats.commercial_value|pesos_colombianos }}</div>
-                <div class="money-hint">Valor comercial × unidades</div>
-            </div>
-            <div class="money-card is-cost">
-                <span class="money-label">Costo de adquisición</span>
-                <div class="money-value">{{ rental_stats.cost_value|pesos_colombianos }}</div>
-                <div class="money-hint">Costo de compra × unidades</div>
-            </div>
-            <div class="money-card is-profit">
-                <span class="money-label">Diferencia (activo)</span>
-                <div class="money-value">{{ rental_stats.difference|pesos_colombianos }}</div>
-                <div class="money-hint">Valor comercial − costo</div>
-            </div>
-            <div class="money-card is-margin">
-                <span class="money-label">Margen sobre costo</span>
-                <div class="money-value">{{ rental_stats.margin_pct|floatformat:1 }}%</div>
-                <div class="money-hint">Promedio por equipo {{ rental_stats.avg_margin_pct|floatformat:1 }}%</div>
-            </div>
-        </div>
-
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0 inv-table">
-                        <thead class="small text-muted">
-                            <tr>
-                                <th>Equipo</th>
-                                <th>Categoría</th>
-                                <th>Stock</th>
-                                <th>Costo</th>
-                                <th>Valor comercial</th>
-                                <th>Tarifas</th>
-                                <th>Estado</th>
-                                <th style="width: 1px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for product in rental_page_obj %}
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center">
-                                        {% if product.image %}
-                                        <img src="{{ product.image.url }}" alt="{{ product.name }}" class="rounded me-2" style="width: 36px; height: 36px; object-fit: cover;">
-                                        {% else %}
-                                        <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                            <i class="bi bi-image text-muted" style="font-size: 0.7rem;"></i>
-                                        </div>
-                                        {% endif %}
-                                        <div>
-                                            <a href="{% url 'store:inventory_detail' product.id %}" class="text-decoration-none text-dark fw-medium">{{ product.name }}</a>
-                                            {% if product.rental_brand or product.rental_model %}
-                                            <br><small class="text-muted">{{ product.rental_brand }} {% if product.rental_model %}· {{ product.rental_model }}{% endif %}</small>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="small">{{ product.category.name }}</td>
-                                <td class="small">{{ product.stock }}</td>
-                                <td class="small">{{ product.purchase_cost|pesos_colombianos }}</td>
-                                <td class="small">
-                                    {% if product.rental_commercial_value %}
-                                    {{ product.rental_commercial_value|pesos_colombianos }}
-                                    {% else %}
-                                    <span class="text-warning">Sin valor</span>
-                                    {% endif %}
-                                </td>
-                                <td class="small">
-                                    {% with tariffs=product.rental_prices.all %}
-                                    {% if tariffs %}
-                                        {% for tariff in tariffs %}
-                                        {% if forloop.counter <= 2 %}
-                                        <div>{{ tariff.get_period_type_display }}: {{ tariff.price|pesos_colombianos }}</div>
-                                        {% endif %}
-                                        {% endfor %}
-                                        {% if tariffs|length > 2 %}
-                                        <small class="text-muted">+{{ tariffs|length|add:"-2" }} más</small>
-                                        {% endif %}
-                                    {% else %}
-                                        <span class="text-warning">Sin tarifas</span>
-                                    {% endif %}
-                                    {% endwith %}
-                                </td>
-                                <td>
-                                    <form action="{% url 'store:inventory_toggle_available' product.id %}" method="get" class="d-inline">
-                                        <input type="hidden" name="next" value="dashboard">
-                                        {% if request.GET.sale_page %}<input type="hidden" name="sale_page" value="{{ request.GET.sale_page }}">{% endif %}
-                                        {% if request.GET.rental_page %}<input type="hidden" name="rental_page" value="{{ request.GET.rental_page }}">{% endif %}
-                                        <div class="form-check form-switch mb-0">
-                                            <input class="form-check-input" type="checkbox" {% if product.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
-                                        </div>
-                                    </form>
-                                </td>
-                                <td class="text-end" style="min-width: 100px;">
-                                    <div class="row-actions d-inline-flex align-items-center justify-content-end">
-                                        <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
-                                        <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
-                                        <a href="{% url 'store:inventory_duplicate' product.id %}" class="btn btn-light btn-sm" title="Duplicar"><i class="bi bi-copy"></i></a>
-                                        <a href="{% url 'store:inventory_delete' product.id %}" class="btn btn-light btn-sm text-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="8" class="text-center text-muted py-4">
-                                    No hay equipos de alquiler. <a href="{% url 'store:inventory_create' %}">Crear equipo</a>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% if rental_page_obj.has_other_pages %}
-                    <nav class="p-3 border-top">
-                        <ul class="pagination pagination-sm mb-0 justify-content-center">
-                        {% if rental_page_obj.has_previous %}
-                            <li class="page-item">
-                            <a class="page-link" href="?rental_page={{ rental_page_obj.previous_page_number }}{% if request.GET.sale_page %}&sale_page={{ request.GET.sale_page }}{% endif %}#alquiler">Anterior</a>
-                            </li>
-                            {% endif %}
-                            <li class="page-item disabled">
-                            <span class="page-link">{{ rental_page_obj.number }} / {{ rental_page_obj.paginator.num_pages }}</span>
-                            </li>
-                        {% if rental_page_obj.has_next %}
-                            <li class="page-item">
-                            <a class="page-link" href="?rental_page={{ rental_page_obj.next_page_number }}{% if request.GET.sale_page %}&sale_page={{ request.GET.sale_page }}{% endif %}#alquiler">Siguiente</a>
-                            </li>
-                            {% endif %}
-                        </ul>
-                    </nav>
-                    {% endif %}
+              </div>
+              <div class="inv-card-grid" data-active-grid>
+                {% for product in group.active_products %}
+                {% include 'store/inventory/_inv_prod_card.html' with product=product %}
+                {% endfor %}
+              </div>
+              <div class="inv-empty{% if group.active_products %} d-none{% endif %}" data-active-empty style="padding:.7rem">
+                {% if group.products %}Sin productos activos en esta categoría.{% else %}Sin productos en esta categoría.{% endif %}
+              </div>
+              <div class="inv-inactive-wrap{% if not group.inactive_products %} is-empty{% endif %}" data-inactive-wrap>
+                <p class="inv-inactive-label">Inactivos</p>
+                <div class="inv-card-grid" data-inactive-grid>
+                  {% for product in group.inactive_products %}
+                  {% include 'store/inventory/_inv_prod_card.html' with product=product %}
+                  {% endfor %}
                 </div>
+              </div>
+            </section>
+            {% empty %}
+            <div class="inv-empty">
+              No hay categorías. Usa el botón de abajo para crear una.
             </div>
-    </section>
+            {% endfor %}
 
-    {# ─────────── COMBOS DE ALQUILER ─────────── #}
-    <section class="inv-section" id="combos">
-        <div class="inv-section-header">
-            <h3 class="inv-section-title">
-                <i class="bi bi-boxes" style="color:#047857;"></i>
-                Combos de alquiler
-                <span class="inv-section-badge is-combo">Eventos / paquetes</span>
-            </h3>
-            <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'store:machine_city_stock' %}" class="btn btn-sm btn-outline-dark">
-                <i class="bi bi-geo-alt"></i> Máquinas por departamento
-            </a>
-            <a href="{% url 'store:inventory_combo_metrics' %}" class="btn btn-sm btn-outline-dark">
-                <i class="bi bi-bar-chart"></i> Métricas
-            </a>
-            <a href="{% url 'store:inventory_combo_create' %}" class="btn btn-sm btn-success">
-                <i class="bi bi-plus-lg"></i> Crear combo
-            </a>
+            <div class="inv-add-category-wrap">
+              <button type="button" class="btn btn-outline-secondary inv-btn-add-category" data-bs-toggle="modal" data-bs-target="#invCreateCategoryModal">
+                <i class="bi bi-folder-plus"></i> Agregar categoría
+              </button>
             </div>
-        </div>
-
-        <div class="stat-bar">
-            <div class="stat-item">
-                <span class="stat-value">{{ combo_stats.total }}</span>
-                <span class="stat-label">Combos</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value">{{ combo_stats.available }}</span>
-                <span class="stat-label">Disponibles</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-value">{{ combo_stats.for_events }}</span>
-                <span class="stat-label">Para eventos</span>
-            </div>
-        </div>
-
-        <div class="card border-0 shadow-sm">
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0 inv-table">
-                        <thead class="small text-muted">
-                            <tr>
-                                <th>Combo</th>
-                                <th>Periodo</th>
-                                <th>Elementos</th>
-                                <th>Suma ítems</th>
-                                <th>Precio paquete</th>
-                                <th>Estado</th>
-                                <th style="width: 1px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for combo in combo_page_obj %}
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center">
-                                        {% if combo.image %}
-                                        <img src="{{ combo.image.url }}" alt="{{ combo.name }}" class="rounded me-2" style="width: 36px; height: 36px; object-fit: cover;">
-                                        {% else %}
-                                        <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                            <i class="bi bi-boxes text-muted" style="font-size: 0.7rem;"></i>
-                                        </div>
-                                        {% endif %}
-                                        <div>
-                                            <a href="{% url 'store:inventory_combo_detail' combo.id %}" class="text-decoration-none text-dark fw-medium">{{ combo.name }}</a>
-                                            {% if combo.for_events %}
-                                            <br><small class="text-success">Eventos</small>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="small">{{ combo.get_period_type_display }}</td>
-                                <td class="small">{{ combo.items_count }}</td>
-                                <td class="small">{{ combo.items_subtotal|pesos_colombianos }}</td>
-                                <td class="small fw-semibold">{{ combo.selling_price|pesos_colombianos }}</td>
-                                <td>
-                                    <form action="{% url 'store:inventory_combo_toggle_available' combo.id %}" method="get" class="d-inline">
-                                        <input type="hidden" name="next" value="dashboard">
-                                        <div class="form-check form-switch mb-0">
-                                            <input class="form-check-input" type="checkbox" {% if combo.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
-                                        </div>
-                                    </form>
-                                </td>
-                                <td class="text-end" style="min-width: 140px;">
-                                    <div class="row-actions d-inline-flex align-items-center justify-content-end">
-                                        <a href="{% url 'store:inventory_combo_schedule' combo.id %}" class="btn btn-success btn-sm" title="Agendar"><i class="bi bi-calendar-plus"></i></a>
-                                        <a href="{% url 'store:inventory_combo_detail' combo.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
-                                        <a href="{% url 'store:inventory_combo_edit' combo.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
-                                        <a href="{% url 'store:inventory_combo_delete' combo.id %}" class="btn btn-light btn-sm text-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="7" class="text-center text-muted py-4">
-                                    Aún no hay combos.
-                                    <a href="{% url 'store:inventory_combo_create' %}">Crear el primero</a>
-                                    (ideal para paquetes de eventos).
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% if combo_page_obj.has_other_pages %}
-                <nav class="p-3 border-top">
-                    <ul class="pagination pagination-sm mb-0 justify-content-center">
-                        {% if combo_page_obj.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link" href="?combo_page={{ combo_page_obj.previous_page_number }}#combos">Anterior</a>
-                        </li>
-                        {% endif %}
-                        <li class="page-item disabled">
-                            <span class="page-link">{{ combo_page_obj.number }} / {{ combo_page_obj.paginator.num_pages }}</span>
-                        </li>
-                        {% if combo_page_obj.has_next %}
-                        <li class="page-item">
-                            <a class="page-link" href="?combo_page={{ combo_page_obj.next_page_number }}#combos">Siguiente</a>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </nav>
-                {% endif %}
-        </div>
-    </div>
     </section>
 </div>
+
+{# Modal: producto rápido #}
+<div class="modal fade" id="invQuickProductModal" tabindex="-1" aria-labelledby="invQuickProductModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h5 class="modal-title fs-6" id="invQuickProductModalLabel">Agregar producto</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <form id="inv-quick-product-form" enctype="multipart/form-data">
+          <input type="hidden" name="category" id="inv-qp-category" value="">
+          <p class="small text-muted mb-2">Categoría: <strong id="inv-qp-category-label">—</strong></p>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qp-name">Nombre</label>
+            <input type="text" class="form-control form-control-sm" id="inv-qp-name" name="name" required maxlength="200">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qp-stock">Stock</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qp-stock" name="stock" min="0" value="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qp-cost">Costo compra</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qp-cost" name="purchase_cost" min="0" step="0.01" value="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qp-price">Precio venta</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qp-price" name="price" min="0.01" step="0.01" required>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qp-image">Imagen (opcional)</label>
+            <input type="file" class="form-control form-control-sm" id="inv-qp-image" name="image" accept="image/*">
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="inv-qp-available" name="available" checked>
+            <label class="form-check-label small" for="inv-qp-available">Disponible</label>
+          </div>
+          <div id="inv-qp-error" class="text-danger small mt-2 d-none"></div>
+        </form>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-sm btn-primary" id="inv-qp-save">Guardar producto</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Modal: editar producto #}
+<div class="modal fade" id="invQuickEditProductModal" tabindex="-1" aria-labelledby="invQuickEditProductModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h5 class="modal-title fs-6" id="invQuickEditProductModalLabel">Modificar producto</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <form id="inv-quick-edit-form" enctype="multipart/form-data">
+          <input type="hidden" id="inv-qe-id" value="">
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qe-category">Categoría</label>
+            <select class="form-select form-select-sm" id="inv-qe-category" name="category">
+              {% for cat in inv_categories %}
+              <option value="{{ cat.id }}">{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qe-name">Nombre</label>
+            <input type="text" class="form-control form-control-sm" id="inv-qe-name" name="name" required maxlength="200">
+          </div>
+          <div class="row g-2 mb-2" id="inv-qe-sale-fields">
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qe-stock">Stock</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qe-stock" name="stock" min="0" value="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qe-cost">Costo compra</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qe-cost" name="purchase_cost" min="0" step="0.01" value="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label small mb-1" for="inv-qe-price">Precio venta</label>
+              <input type="number" class="form-control form-control-sm" id="inv-qe-price" name="price" min="0.01" step="0.01" required>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qe-image">Nueva imagen (opcional)</label>
+            <input type="file" class="form-control form-control-sm" id="inv-qe-image" name="image" accept="image/*">
+            <div class="small text-muted mt-1 d-none" id="inv-qe-image-hint"></div>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="inv-qe-available" name="available">
+            <label class="form-check-label small" for="inv-qe-available">Disponible</label>
+          </div>
+          <div id="inv-qe-error" class="text-danger small mt-2 d-none"></div>
+        </form>
+      </div>
+      <div class="modal-footer py-2 justify-content-between">
+        <a href="#" class="btn btn-sm btn-link px-0" id="inv-qe-full-edit">Edición completa</a>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-sm btn-primary" id="inv-qe-save">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Modal: eliminar categoría #}
+<div class="modal fade" id="invDeleteCategoryModal" tabindex="-1" aria-labelledby="invDeleteCategoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <form method="post" id="inv-delete-category-form" action="">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="dashboard">
+        <input type="hidden" id="inv-delete-category-id" value="">
+        <div class="modal-header py-2">
+          <h5 class="modal-title fs-6" id="invDeleteCategoryModalLabel">Eliminar categoría</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-1 small">¿Eliminar la categoría <strong id="inv-delete-category-name">esta categoría</strong>?</p>
+          <p class="text-danger small mb-0 d-none" id="inv-delete-category-warning"></p>
+          <p class="text-muted small mb-0 mt-1">Esta acción no se puede deshacer.</p>
+          <div id="inv-delete-category-error" class="text-danger small mt-2 d-none"></div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-danger" id="inv-delete-category-submit"><i class="bi bi-trash"></i> Eliminar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# Modal: eliminar producto #}
+<div class="modal fade" id="invDeleteProductModal" tabindex="-1" aria-labelledby="invDeleteProductModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <form method="post" id="inv-delete-product-form" action="">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="dashboard">
+        <input type="hidden" id="inv-delete-product-id" value="">
+        <div class="modal-header py-2">
+          <h5 class="modal-title fs-6" id="invDeleteProductModalLabel">Eliminar producto</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-1 small">¿Eliminar <strong id="inv-delete-product-name">este producto</strong>?</p>
+          <p class="text-muted small mb-0">Esta acción no se puede deshacer.</p>
+          <div id="inv-delete-product-error" class="text-danger small mt-2 d-none"></div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-danger" id="inv-delete-product-submit"><i class="bi bi-trash"></i> Eliminar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# Modal: categoría #}
+<div class="modal fade" id="invCreateCategoryModal" tabindex="-1" aria-labelledby="invCreateCategoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h5 class="modal-title fs-6" id="invCreateCategoryModalLabel">Agregar categoría</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <form id="inv-create-category-form" enctype="multipart/form-data">
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-cat-name">Nombre</label>
+            <input type="text" class="form-control form-control-sm" id="inv-cat-name" name="name" required maxlength="100">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-cat-description">Descripción (opcional)</label>
+            <textarea class="form-control form-control-sm" id="inv-cat-description" name="description" rows="2"></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-cat-image">Imagen (opcional)</label>
+            <input type="file" class="form-control form-control-sm" id="inv-cat-image" name="image" accept="image/*">
+          </div>
+          <div id="inv-cat-error" class="text-danger small mt-2 d-none"></div>
+        </form>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-sm btn-primary" id="inv-cat-save">Guardar categoría</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block ops_extra_js %}
+<script>
+(function() {
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+  const csrftoken = getCookie('csrftoken');
+
+  function hideModal(el) {
+    if (!el || !window.bootstrap) return;
+    const inst = bootstrap.Modal.getInstance(el) || bootstrap.Modal.getOrCreateInstance(el);
+    inst.hide();
+  }
+
+  function syncCategoryLayout(block) {
+    if (!block) return;
+    const countEl = block.querySelector('[data-cat-count]');
+    const n = block.querySelectorAll('.inv-prod-card[data-product-id]').length;
+    if (countEl) countEl.textContent = n + ' producto' + (n === 1 ? '' : 's');
+    const delBtn = block.querySelector('.inv-btn-del-category');
+    if (delBtn) delBtn.setAttribute('data-products-count', String(n));
+
+    const activeGrid = block.querySelector('[data-active-grid]');
+    const inactiveWrap = block.querySelector('[data-inactive-wrap]');
+    const inactiveGrid = block.querySelector('[data-inactive-grid]');
+    const activeEmpty = block.querySelector('[data-active-empty]');
+    const activeN = activeGrid ? activeGrid.querySelectorAll('.inv-prod-card').length : 0;
+    const inactiveN = inactiveGrid ? inactiveGrid.querySelectorAll('.inv-prod-card').length : 0;
+
+    if (activeEmpty) {
+      if (activeN === 0) activeEmpty.classList.remove('d-none');
+      else activeEmpty.classList.add('d-none');
+      if (n === 0) activeEmpty.textContent = 'Sin productos en esta categoría.';
+      else if (activeN === 0) activeEmpty.textContent = 'Sin productos activos en esta categoría.';
+    }
+    if (inactiveWrap) {
+      if (inactiveN === 0) inactiveWrap.classList.add('is-empty');
+      else inactiveWrap.classList.remove('is-empty');
+    }
+  }
+
+  function setCardInactiveState(card, available) {
+    if (!card) return;
+    const meta = card.querySelector('.inv-prod-meta');
+    let chip = card.querySelector('.inv-chip-inactive');
+    if (available) {
+      card.classList.remove('is-inactive');
+      if (chip) chip.remove();
+    } else {
+      card.classList.add('is-inactive');
+      if (!chip && meta) {
+        chip = document.createElement('span');
+        chip.className = 'inv-prod-chip inv-chip-inactive';
+        chip.textContent = 'Inactivo';
+        meta.appendChild(chip);
+      }
+    }
+  }
+
+  function placeCardByAvailability(card, available) {
+    const block = card.closest('.inv-cat-block');
+    if (!block) return;
+    const activeGrid = block.querySelector('[data-active-grid]');
+    const inactiveGrid = block.querySelector('[data-inactive-grid]');
+    if (available && activeGrid) activeGrid.appendChild(card);
+    else if (!available && inactiveGrid) inactiveGrid.appendChild(card);
+    setCardInactiveState(card, available);
+    syncCategoryLayout(block);
+  }
+
+  document.addEventListener('change', function(ev) {
+    const input = ev.target;
+    if (!input || !input.classList || !input.classList.contains('inv-toggle-available')) return;
+    const url = input.getAttribute('data-toggle-url');
+    const card = input.closest('.inv-prod-card');
+    if (!url || !card) return;
+    const previous = input.checked;
+    input.disabled = true;
+    fetch(url, {
+      method: 'GET',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      },
+    })
+    .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+    .then(function(res) {
+      input.disabled = false;
+      if (!res.data || !res.data.success) {
+        input.checked = !previous;
+        return;
+      }
+      input.checked = !!res.data.available;
+      placeCardByAvailability(card, !!res.data.available);
+    })
+    .catch(function() {
+      input.disabled = false;
+      input.checked = !previous;
+    });
+  });
+
+  const deleteCatModal = document.getElementById('invDeleteCategoryModal');
+  const deleteCatForm = document.getElementById('inv-delete-category-form');
+  const deleteCatName = document.getElementById('inv-delete-category-name');
+  const deleteCatWarn = document.getElementById('inv-delete-category-warning');
+  const deleteCatId = document.getElementById('inv-delete-category-id');
+  const deleteCatError = document.getElementById('inv-delete-category-error');
+  const deleteCatSubmit = document.getElementById('inv-delete-category-submit');
+  if (deleteCatModal && deleteCatForm) {
+    deleteCatModal.addEventListener('show.bs.modal', function(ev) {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+      deleteCatForm.action = btn.getAttribute('data-delete-url') || '';
+      deleteCatId.value = btn.getAttribute('data-category-id') || '';
+      deleteCatName.textContent = btn.getAttribute('data-category-name') || 'esta categoría';
+      const count = parseInt(btn.getAttribute('data-products-count') || '0', 10) || 0;
+      if (count > 0) {
+        deleteCatWarn.textContent = 'También se eliminarán ' + count + ' producto' + (count === 1 ? '' : 's') + ' de esta categoría.';
+        deleteCatWarn.classList.remove('d-none');
+      } else {
+        deleteCatWarn.textContent = '';
+        deleteCatWarn.classList.add('d-none');
+      }
+      if (deleteCatError) {
+        deleteCatError.classList.add('d-none');
+        deleteCatError.textContent = '';
+      }
+      if (deleteCatSubmit) deleteCatSubmit.disabled = false;
+    });
+
+    deleteCatForm.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      if (!deleteCatForm.action) return;
+      if (deleteCatSubmit) deleteCatSubmit.disabled = true;
+      if (deleteCatError) deleteCatError.classList.add('d-none');
+      fetch(deleteCatForm.action, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+        },
+        body: new FormData(deleteCatForm),
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (!res.data || !res.data.success) {
+          if (deleteCatError) {
+            deleteCatError.textContent = (res.data && res.data.error) || 'No se pudo eliminar la categoría.';
+            deleteCatError.classList.remove('d-none');
+          }
+          if (deleteCatSubmit) deleteCatSubmit.disabled = false;
+          return;
+        }
+        const catId = String(res.data.category_id || deleteCatId.value || '');
+        const block = document.querySelector('.inv-cat-block[data-category-id="' + catId + '"]');
+        if (block) block.remove();
+        hideModal(deleteCatModal);
+      })
+      .catch(function() {
+        if (deleteCatError) {
+          deleteCatError.textContent = 'Error de red al eliminar la categoría.';
+          deleteCatError.classList.remove('d-none');
+        }
+        if (deleteCatSubmit) deleteCatSubmit.disabled = false;
+      });
+    });
+  }
+
+  const deleteModal = document.getElementById('invDeleteProductModal');
+  const deleteForm = document.getElementById('inv-delete-product-form');
+  const deleteName = document.getElementById('inv-delete-product-name');
+  const deleteProductId = document.getElementById('inv-delete-product-id');
+  const deleteProductError = document.getElementById('inv-delete-product-error');
+  const deleteProductSubmit = document.getElementById('inv-delete-product-submit');
+  if (deleteModal && deleteForm) {
+    deleteModal.addEventListener('show.bs.modal', function(ev) {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+      deleteForm.action = btn.getAttribute('data-delete-url') || '';
+      deleteProductId.value = btn.getAttribute('data-product-id') || '';
+      deleteName.textContent = btn.getAttribute('data-product-name') || 'este producto';
+      if (deleteProductError) {
+        deleteProductError.classList.add('d-none');
+        deleteProductError.textContent = '';
+      }
+      if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+    });
+
+    deleteForm.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      if (!deleteForm.action) return;
+      if (deleteProductSubmit) deleteProductSubmit.disabled = true;
+      if (deleteProductError) deleteProductError.classList.add('d-none');
+      fetch(deleteForm.action, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+        },
+        body: new FormData(deleteForm),
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (!res.data || !res.data.success) {
+          if (deleteProductError) {
+            deleteProductError.textContent = (res.data && res.data.error) || 'No se pudo eliminar el producto.';
+            deleteProductError.classList.remove('d-none');
+          }
+          if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+          return;
+        }
+        const pid = String(res.data.product_id || deleteProductId.value || '');
+        const card = document.querySelector('.inv-prod-card[data-product-id="' + pid + '"]');
+        const block = card ? card.closest('.inv-cat-block') : null;
+        if (card) card.remove();
+        syncCategoryLayout(block);
+        hideModal(deleteModal);
+      })
+      .catch(function() {
+        if (deleteProductError) {
+          deleteProductError.textContent = 'Error de red al eliminar el producto.';
+          deleteProductError.classList.remove('d-none');
+        }
+        if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+      });
+    });
+  }
+
+  function applyProductPayloadToCard(card, p) {
+    if (!card || !p) return;
+    const nameLink = card.querySelector('.inv-prod-name a');
+    if (nameLink) {
+      nameLink.textContent = p.name || '';
+      if (p.detail_url) nameLink.setAttribute('href', p.detail_url);
+    }
+    const meta = card.querySelector('.inv-prod-meta');
+    if (meta) {
+      const stockChip = meta.querySelector('.is-stock-low, .is-stock-ok');
+      if (stockChip) {
+        stockChip.textContent = 'Stock ' + (p.stock != null ? p.stock : 0);
+        stockChip.classList.remove('is-stock-low', 'is-stock-ok');
+        stockChip.classList.add((p.stock != null ? p.stock : 0) < 5 ? 'is-stock-low' : 'is-stock-ok');
+      }
+    }
+    const priceBoxes = card.querySelectorAll('.inv-prod-price-box strong');
+    if (priceBoxes[0]) priceBoxes[0].textContent = p.purchase_cost_display || '—';
+    if (priceBoxes[1]) priceBoxes[1].textContent = p.price_display || '—';
+    const toggle = card.querySelector('.inv-toggle-available');
+    if (toggle) {
+      toggle.checked = !!p.available;
+      if (p.toggle_url) toggle.setAttribute('data-toggle-url', p.toggle_url);
+    }
+    const media = card.querySelector('.inv-prod-media');
+    if (p.image_url) {
+      if (media && media.tagName === 'IMG') {
+        media.src = p.image_url;
+      } else if (media) {
+        const img = document.createElement('img');
+        img.className = 'inv-prod-media';
+        img.src = p.image_url;
+        img.alt = p.name || '';
+        img.loading = 'lazy';
+        media.replaceWith(img);
+      }
+    }
+    const delBtn = card.querySelector('[data-bs-target="#invDeleteProductModal"]');
+    if (delBtn) {
+      if (p.delete_url) delBtn.setAttribute('data-delete-url', p.delete_url);
+      delBtn.setAttribute('data-product-id', String(p.id));
+      delBtn.setAttribute('data-product-name', p.name || '');
+    }
+    const editBtn = card.querySelector('[data-bs-target="#invQuickEditProductModal"]');
+    if (editBtn) {
+      if (p.quick_edit_url) editBtn.setAttribute('data-edit-url', p.quick_edit_url);
+      if (p.edit_url) editBtn.setAttribute('data-full-edit-url', p.edit_url);
+      editBtn.setAttribute('data-product-id', String(p.id));
+    }
+    placeCardByAvailability(card, !!p.available);
+    if (p.category_id) {
+      const targetBlock = document.querySelector('.inv-cat-block[data-category-id="' + p.category_id + '"]');
+      const currentBlock = card.closest('.inv-cat-block');
+      if (targetBlock && currentBlock && targetBlock !== currentBlock) {
+        const grid = p.available
+          ? targetBlock.querySelector('[data-active-grid]')
+          : targetBlock.querySelector('[data-inactive-grid]');
+        if (grid) grid.appendChild(card);
+        syncCategoryLayout(currentBlock);
+        syncCategoryLayout(targetBlock);
+        placeCardByAvailability(card, !!p.available);
+      }
+    }
+  }
+
+  const editModal = document.getElementById('invQuickEditProductModal');
+  const editForm = document.getElementById('inv-quick-edit-form');
+  const editSave = document.getElementById('inv-qe-save');
+  const editError = document.getElementById('inv-qe-error');
+  const editFullLink = document.getElementById('inv-qe-full-edit');
+  let editActionUrl = '';
+
+  if (editModal) {
+    editModal.addEventListener('show.bs.modal', function(ev) {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+      editActionUrl = btn.getAttribute('data-edit-url') || '';
+      const fullUrl = btn.getAttribute('data-full-edit-url') || '#';
+      if (editFullLink) editFullLink.setAttribute('href', fullUrl);
+      if (editError) {
+        editError.classList.add('d-none');
+        editError.textContent = '';
+      }
+      if (editSave) editSave.disabled = true;
+      editForm.reset();
+      document.getElementById('inv-qe-image').value = '';
+      document.getElementById('inv-qe-image-hint').classList.add('d-none');
+      fetch(editActionUrl, {
+        method: 'GET',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+        },
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (editSave) editSave.disabled = false;
+        if (!res.data || !res.data.success || !res.data.product) {
+          if (editError) {
+            editError.textContent = (res.data && res.data.error) || 'No se pudo cargar el producto.';
+            editError.classList.remove('d-none');
+          }
+          return;
+        }
+        const p = res.data.product;
+        document.getElementById('inv-qe-id').value = p.id;
+        document.getElementById('inv-qe-name').value = p.name || '';
+        document.getElementById('inv-qe-stock').value = p.stock != null ? p.stock : 0;
+        document.getElementById('inv-qe-cost').value = p.purchase_cost || '0';
+        document.getElementById('inv-qe-price').value = p.price || '0';
+        document.getElementById('inv-qe-available').checked = !!p.available;
+        const catSel = document.getElementById('inv-qe-category');
+        if (catSel && p.category_id) catSel.value = String(p.category_id);
+        const saleFields = document.getElementById('inv-qe-sale-fields');
+        if (saleFields) {
+          saleFields.querySelectorAll('#inv-qe-cost, #inv-qe-price').forEach(function(el) {
+            el.disabled = !!p.is_rental;
+            el.closest('.col-4').style.opacity = p.is_rental ? '.45' : '1';
+          });
+        }
+        const hint = document.getElementById('inv-qe-image-hint');
+        if (hint) {
+          if (p.image_url) {
+            hint.textContent = 'Ya tiene imagen. Sube otra solo si quieres reemplazarla.';
+            hint.classList.remove('d-none');
+          } else {
+            hint.classList.add('d-none');
+          }
+        }
+      })
+      .catch(function() {
+        if (editSave) editSave.disabled = false;
+        if (editError) {
+          editError.textContent = 'Error de red al cargar el producto.';
+          editError.classList.remove('d-none');
+        }
+      });
+    });
+  }
+
+  if (editSave) {
+    editSave.addEventListener('click', function() {
+      if (!editActionUrl) return;
+      const nameEl = document.getElementById('inv-qe-name');
+      if (!nameEl.value.trim()) { nameEl.focus(); return; }
+      editError.classList.add('d-none');
+      editSave.disabled = true;
+      const fd = new FormData(editForm);
+      if (document.getElementById('inv-qe-available').checked) fd.set('available', 'on');
+      else fd.delete('available');
+      fetch(editActionUrl, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+        },
+        body: fd,
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (!res.data || !res.data.success || !res.data.product) {
+          editError.textContent = (res.data && res.data.error) || 'No se pudo guardar.';
+          editError.classList.remove('d-none');
+          editSave.disabled = false;
+          return;
+        }
+        const p = res.data.product;
+        const card = document.querySelector('.inv-prod-card[data-product-id="' + p.id + '"]');
+        applyProductPayloadToCard(card, p);
+        hideModal(editModal);
+        editSave.disabled = false;
+      })
+      .catch(function() {
+        editError.textContent = 'Error de red al guardar.';
+        editError.classList.remove('d-none');
+        editSave.disabled = false;
+      });
+    });
+  }
+
+  const productModal = document.getElementById('invQuickProductModal');
+  const productForm = document.getElementById('inv-quick-product-form');
+  const productSave = document.getElementById('inv-qp-save');
+  const productError = document.getElementById('inv-qp-error');
+  const categoryInput = document.getElementById('inv-qp-category');
+  const categoryLabel = document.getElementById('inv-qp-category-label');
+
+  if (productModal) {
+    productModal.addEventListener('show.bs.modal', function(ev) {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+      const id = btn.getAttribute('data-category-id') || '';
+      const name = btn.getAttribute('data-category-name') || '—';
+      categoryInput.value = id;
+      categoryLabel.textContent = name;
+      productForm.reset();
+      categoryInput.value = id;
+      document.getElementById('inv-qp-available').checked = true;
+      document.getElementById('inv-qp-stock').value = '0';
+      document.getElementById('inv-qp-cost').value = '0';
+      productError.classList.add('d-none');
+      productError.textContent = '';
+    });
+  }
+
+  if (productSave) {
+    productSave.addEventListener('click', function() {
+      const nameEl = document.getElementById('inv-qp-name');
+      const priceEl = document.getElementById('inv-qp-price');
+      if (!nameEl.value.trim()) { nameEl.focus(); return; }
+      if (!priceEl.value) { priceEl.focus(); return; }
+      productError.classList.add('d-none');
+      productSave.disabled = true;
+      const fd = new FormData(productForm);
+      if (document.getElementById('inv-qp-available').checked) {
+        fd.set('available', 'on');
+      } else {
+        fd.delete('available');
+      }
+      fetch("{% url 'store:inventory_quick_create_product' %}", {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrftoken },
+        body: fd,
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (!res.data || !res.data.success) {
+          productError.textContent = (res.data && res.data.error) || 'No se pudo crear el producto.';
+          productError.classList.remove('d-none');
+          productSave.disabled = false;
+          return;
+        }
+        window.location.reload();
+      })
+      .catch(function() {
+        productError.textContent = 'Error de red al crear el producto.';
+        productError.classList.remove('d-none');
+        productSave.disabled = false;
+      });
+    });
+  }
+
+  const catForm = document.getElementById('inv-create-category-form');
+  const catSave = document.getElementById('inv-cat-save');
+  const catError = document.getElementById('inv-cat-error');
+  const catModal = document.getElementById('invCreateCategoryModal');
+
+  if (catModal) {
+    catModal.addEventListener('show.bs.modal', function() {
+      catForm.reset();
+      catError.classList.add('d-none');
+      catError.textContent = '';
+    });
+  }
+
+  if (catSave) {
+    catSave.addEventListener('click', function() {
+      const nameEl = document.getElementById('inv-cat-name');
+      if (!nameEl.value.trim()) { nameEl.focus(); return; }
+      catError.classList.add('d-none');
+      catSave.disabled = true;
+      fetch("{% url 'store:inventory_create_category' %}", {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrftoken },
+        body: new FormData(catForm),
+      })
+      .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+      .then(function(res) {
+        if (!res.data || !res.data.success) {
+          let msg = 'No se pudo crear la categoría.';
+          if (res.data && res.data.errors) {
+            msg = Object.values(res.data.errors).flat().join(' ');
+          } else if (res.data && res.data.error) {
+            msg = res.data.error;
+          }
+          catError.textContent = msg;
+          catError.classList.remove('d-none');
+          catSave.disabled = false;
+          return;
+        }
+        window.location.reload();
+      })
+      .catch(function() {
+        catError.textContent = 'Error de red al crear la categoría.';
+        catError.classList.remove('d-none');
+        catSave.disabled = false;
+      });
+    });
+  }
+})();
+</script>
 {% endblock %}

@@ -1,7 +1,7 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 {% load store_tags %}
 
-{% block content %}
+{% block ops_extra_css %}
 <style>
   .quotes-page .section-card {
     border: 0;
@@ -275,14 +275,22 @@
     100% { background-position: -200% 0; }
   }
 </style>
+{% endblock %}
 
-<div class="container py-4 quotes-page">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h3 class="mb-0">Registro de cotizaciones</h3>
-    <a class="btn btn-outline-primary" href="{% url 'store:quotation' %}?nueva=1">Nueva cotización</a>
+{% block operations_content %}
+<div class="quotes-page">
+  <div class="ops-page-head mb-4">
+    <div>
+      <div class="ops-eyebrow">Comercial</div>
+      <h1 class="ops-title">Registro de cotizaciones</h1>
+      <p class="ops-subtitle">Consulta propuestas, controla pagos y continúa cada operación desde un solo lugar.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'store:quotation' %}?nueva=1">
+      <i class="bi bi-plus-lg me-1"></i> Nueva cotización
+    </a>
   </div>
 
-  <div class="card mb-3">
+  <div class="card ops-card ops-filter-card mb-3">
     <div class="card-body py-3">
       <form method="get" action="{% url 'store:quotation_list' %}" class="row g-3 align-items-end flex-wrap">
         <div class="col-12 col-md-4 col-lg-3">
@@ -333,6 +341,38 @@
   {% include "store/partials/quotation_list_section_shell.html" with section_id="otras" section_key="other" kicker="Otras" title="Sin respuesta / rechazadas" badge_class="text-bg-secondary" total_class="" total_label="Total" initially_hidden=1 %}
 </div>
 
+<div id="qd-wa-toast" class="qd-wa-toast" role="status" aria-live="polite" hidden>
+  <span class="qd-wa-toast-spin spinner-border spinner-border-sm" aria-hidden="true"></span>
+  <span class="qd-wa-toast-text">Enviando…</span>
+</div>
+<style>
+  .qd-wa-toast {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1090;
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    max-width: min(360px, calc(100vw - 2rem));
+    padding: .7rem .95rem;
+    border-radius: .75rem;
+    background: #0f172a;
+    color: #fff;
+    font-size: .84rem;
+    font-weight: 650;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .28);
+    pointer-events: none;
+  }
+  .qd-wa-toast[hidden] { display: none !important; }
+  .qd-wa-toast.is-ok { background: #166534; }
+  .qd-wa-toast.is-err { background: #991b1b; }
+  .qd-wa-toast.is-ok .qd-wa-toast-spin,
+  .qd-wa-toast.is-err .qd-wa-toast-spin { display: none; }
+</style>
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     function getCookie(name) {
@@ -351,6 +391,54 @@
     }
     const csrftoken = getCookie('csrftoken');
     const overlay = document.getElementById('quotesOverlay');
+
+    (function bindWaBgSend() {
+      var toast = document.getElementById('qd-wa-toast');
+      var toastText = toast ? toast.querySelector('.qd-wa-toast-text') : null;
+      var hideTimer = null;
+      function showToast(msg, state) {
+        if (!toast || !toastText) return;
+        toastText.textContent = msg || 'Enviando…';
+        toast.classList.remove('is-ok', 'is-err');
+        if (state === 'ok') toast.classList.add('is-ok');
+        if (state === 'err') toast.classList.add('is-err');
+        toast.hidden = false;
+        clearTimeout(hideTimer);
+        if (state === 'ok' || state === 'err') {
+          hideTimer = setTimeout(function () { toast.hidden = true; }, 4200);
+        }
+      }
+      document.addEventListener('submit', function (e) {
+        var form = e.target.closest('form.js-wa-bg-send');
+        if (!form) return;
+        e.preventDefault();
+        var btn = form.querySelector('[type="submit"]');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        showToast(form.getAttribute('data-wa-label') || 'Enviando por WhatsApp…', 'loading');
+        var body = new URLSearchParams(new FormData(form));
+        fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'X-CSRFToken': csrftoken || '',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json',
+          },
+          body: body,
+        }).then(function (r) {
+          return r.json().then(function (payload) {
+            return { payload: payload || {} };
+          }).catch(function () { return { payload: {} }; });
+        }).then(function (res) {
+          if (res.payload.ok) showToast(res.payload.message || 'Enviado por WhatsApp.', 'ok');
+          else showToast(res.payload.error || 'No se pudo enviar por WhatsApp.', 'err');
+        }).catch(function () {
+          showToast('No se pudo enviar por WhatsApp. Intenta de nuevo.', 'err');
+        }).finally(function () {
+          if (btn) btn.disabled = false;
+        });
+      });
+    })();
 
     function bindStatusSelects(root) {
       (root || document).querySelectorAll('.order-status-select').forEach(function (sel) {

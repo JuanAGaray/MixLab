@@ -24,11 +24,38 @@
     --ib-card: #fffdf8;
     --ib-green: #0f6e56;
     --ib-thread: #efeae2;
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
     background: var(--ib-cream);
     color: var(--ib-ink);
     height: 100%;
     min-height: 0;
   }
+  .ops-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .35rem;
+    min-height: 0;
+    padding: .55rem .4rem;
+    background: #142033;
+    border-right: 1px solid rgba(255,255,255,.08);
+  }
+  .ops-rail a {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 10px;
+    color: #aeb9ca;
+    text-decoration: none;
+  }
+  .ops-rail a:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .ops-rail a.active { background: #fff; color: #142033; }
+  .ops-rail .ops-rail-brand { margin-bottom: .45rem; color: #fff; }
+  .ops-rail-spacer { flex: 1; }
+  .ib-page > .ib-grid,
+  .ib-page > .ib-viewer { grid-column: 2; grid-row: 1; }
   .ib-home {
     display: inline-flex;
     align-items: center;
@@ -583,7 +610,21 @@
   @media (max-width: 900px) {
     body.ib-body { overflow: auto; }
     body.ib-body .main-content-wrapper { height: auto; min-height: 100vh; }
-    .ib-page { height: auto; min-height: 100vh; }
+    .ib-page { height: auto; min-height: 100vh; grid-template-columns: 1fr; grid-template-rows: 52px auto; }
+    .ops-rail {
+      grid-row: 1;
+      flex-direction: row;
+      justify-content: flex-start;
+      overflow-x: auto;
+      min-height: 52px;
+      padding: .35rem .5rem;
+      border-right: 0;
+    }
+    .ops-rail a { width: 38px; height: 38px; flex: 0 0 auto; }
+    .ops-rail .ops-rail-brand { margin: 0 .4rem 0 0; }
+    .ops-rail-spacer { display: none; }
+    .ib-page > .ib-grid,
+    .ib-page > .ib-viewer { grid-column: 1; grid-row: 2; }
     .ib-grid, .ib-grid.is-open {
       height: auto;
       grid-template-columns: 1fr;
@@ -610,10 +651,11 @@
 
 {% block content %}
 <div class="ib-page" id="ib-page"{% if selected %} data-current-id="{{ selected.id }}" data-last-message-id="{{ last_message_id }}"{% endif %}>
+  {% include "store/partials/operations_rail.html" %}
   {% if not ready %}
   <div class="ib-grid">
     <div class="ib-tools">
-      <a class="ib-home" href="{% url 'store:home' %}"><i class="bi bi-house-door"></i> Inicio</a>
+      <a class="ib-home" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid"></i> Panel</a>
     </div>
     <div class="ib-col ib-empty">{{ schema_error }}</div>
   </div>
@@ -622,7 +664,7 @@
     <aside class="ib-col ib-list" id="ib-list">
       <div class="ib-tools">
         <div class="ib-tools-top">
-          <a class="ib-home" href="{% url 'store:home' %}"><i class="bi bi-house-door"></i> Inicio</a>
+          <a class="ib-home" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid"></i> Panel</a>
           <div class="ib-help">{{ total }} conversación{{ total|pluralize:"es" }}</div>
         </div>
       </div>

@@ -1,11 +1,27 @@
-{% extends 'base.html' %}
-{% load store_tags %}
+{% extends 'store/operations_base.html' %}
+{% load static store_tags %}
 
-{% block title %}{{ combo.name }} · Combo - MixLab{% endblock %}
+{% block title %}{% if is_event_portfolio %}Portafolio de eventos{% else %}{{ combo.name }}{% endif %} · Agenda - MixLab{% endblock %}
+{% block body_class %}ops-body combo-ops-body{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
-  .combo-detail-page { max-width: 1100px; }
+  /* Sin centrado vertical del layout operativo */
+  body.combo-ops-body .main-content-wrapper {
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+  }
+  body.combo-ops-body .ops-shell,
+  body.combo-ops-body .ops-stage,
+  body.combo-ops-body .ops-content {
+    display: block;
+    min-height: 0;
+  }
+  .combo-detail-page {
+    width: 100%;
+    max-width: none !important;
+    margin: 0 !important;
+  }
   .combo-actions {
     display: flex;
     flex-wrap: wrap;
@@ -73,14 +89,16 @@
     padding: .35rem 0;
   }
   .combo-cal-day {
-    min-height: 108px;
+    min-height: 72px;
     border: 1px solid #e2e8f0;
     border-radius: .75rem;
     background: #fff;
-    padding: .4rem .45rem;
+    padding: .35rem .4rem;
     display: flex;
     flex-direction: column;
-    gap: .3rem;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: .25rem;
   }
   .combo-cal-day.out {
     background: #f8fafc;
@@ -302,26 +320,21 @@
     pointer-events: none;
   }
   .combo-agenda-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    background: rgba(248, 250, 252, 0.72);
-    backdrop-filter: blur(2px);
     display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: .75rem;
+    pointer-events: none;
   }
   .combo-agenda-overlay[hidden] { display: none !important; }
   .combo-agenda-overlay-card {
     background: #fff;
-    border-radius: 1rem;
-    padding: .95rem 1.25rem;
-    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+    border: 1px solid #dce2e9;
+    border-radius: .65rem;
+    padding: .55rem .75rem;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
     display: flex;
     align-items: center;
-    gap: .7rem;
-    font-weight: 700;
+    gap: .65rem;
+    font-size: .72rem;
+    font-weight: 750;
     color: #0f172a;
   }
   .combo-agenda-skel {
@@ -336,7 +349,162 @@
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
   }
-  #combo-agenda-root { position: relative; min-height: 280px; }
+  #combo-agenda-root { position: relative; min-height: 0; }
+  .combo-event-modal .modal-content {
+    overflow: hidden;
+    border: 0;
+    background: #f4f6f8;
+  }
+  .combo-event-modal .modal-header {
+    padding: 1rem 1.15rem;
+    border: 0;
+    background: #172033;
+    color: #fff;
+  }
+  .combo-event-modal .modal-title { color: #fff !important; }
+  .combo-event-modal .modal-header .btn-close { filter: invert(1) grayscale(1); }
+  .combo-event-modal .modal-heading {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+  }
+  .combo-event-modal .modal-heading-icon {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    flex: 0 0 auto;
+    border-radius: .65rem;
+    background: rgba(255,255,255,.12);
+  }
+  .combo-event-modal .modal-heading small {
+    display: block;
+    margin-top: .1rem;
+    color: #aeb9ca;
+    font-size: .68rem;
+    font-weight: 600;
+  }
+  .combo-event-modal .modal-body { padding: 1rem; }
+  .combo-event-modal .event-overview {
+    padding: .8rem;
+    border: 1px solid #dfe4eb;
+    border-radius: .75rem;
+    background: #fff;
+  }
+  .combo-event-modal .event-overview .modal-value {
+    margin-bottom: 0;
+    font-size: .82rem;
+  }
+  .combo-event-modal .event-fact {
+    padding: .7rem .8rem;
+    border: 1px solid #e1e6ed;
+    border-radius: .7rem;
+    background: #fff;
+  }
+  .combo-event-modal .event-fact .modal-value { margin-bottom: 0; }
+  .combo-event-modal .event-modal-card {
+    padding: .9rem;
+    border: 1px solid #e1e6ed;
+    border-radius: .75rem;
+    background: #fff;
+  }
+  .combo-event-modal .event-modal-card--day {
+    border-color: #dfe4eb;
+    background: #fff;
+  }
+  .combo-event-modal .event-payment-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .45rem;
+  }
+  .combo-event-modal .event-payment-stat {
+    padding: .55rem;
+    border-radius: .6rem;
+    background: #f5f7f9;
+  }
+  .combo-event-modal .event-payment-stat > div:last-child {
+    margin-top: .15rem;
+    font-size: .92rem;
+  }
+  .combo-event-modal .event-day-breakdown {
+    margin-top: .55rem;
+    border-top: 1px solid #edf0f3;
+  }
+  .combo-event-modal .event-day-breakdown summary {
+    padding-top: .55rem;
+    color: #344054;
+    font-size: .72rem;
+    font-weight: 750;
+    cursor: pointer;
+  }
+  .combo-event-modal .event-quote-preview {
+    padding: .75rem;
+    border: 1px solid #cfd7e2;
+    border-radius: .75rem;
+    background: #fff;
+  }
+  .combo-event-modal .event-quote-frame {
+    width: 100%;
+    height: min(68vh, 720px);
+    border: 1px solid #d8dee7;
+    border-radius: .65rem;
+    background: #f3f5f8;
+  }
+  .combo-event-modal .modal-footer .btn {
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    border-radius: .55rem;
+    font-size: .75rem;
+    font-weight: 750;
+  }
+  .combo-event-modal .modal-footer .btn-warning {
+    border-color: #c9a227;
+    background: #fff8df;
+    color: #6b5200;
+  }
+  .combo-event-modal .event-modal-card .btn {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    border-radius: .55rem;
+    font-size: .72rem;
+    font-weight: 750;
+    text-decoration: none;
+  }
+  .combo-event-modal .event-modal-card .btn-link {
+    min-height: 32px;
+    padding: .3rem .45rem !important;
+    border: 1px solid #d5dce5;
+    background: #fff;
+    color: #344054;
+  }
+  .combo-event-modal .event-modal-card .btn-link:hover {
+    border-color: #9aa8b8;
+    background: #f5f7f9;
+  }
+  .combo-event-modal #ev-operator-save-btn,
+  .combo-event-modal #ev-machines-save {
+    min-width: 154px;
+  }
+  .combo-event-modal #ev-machines .btn {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+  }
+  @media (max-width: 767.98px) {
+    .combo-event-modal .event-payment-grid { grid-template-columns: 1fr; }
+    .combo-event-modal .modal-footer .btn { flex: 1 1 calc(50% - .5rem); }
+    .combo-event-modal .modal-footer .btn.me-auto { flex-basis: 100%; }
+  }
+  .combo-event-modal .modal-footer {
+    border-top: 1px solid #dfe4eb;
+    background: #fff;
+  }
   .combo-event-modal .modal-label {
     font-size: .72rem;
     font-weight: 700;
@@ -362,11 +530,106 @@
     text-overflow: ellipsis;
   }
   .combo-day-list .day-block {
-    border: 1px solid #e2e8f0;
+    border: 1px solid #d8dee7;
     border-radius: .85rem;
-    padding: .85rem 1rem;
-    margin-bottom: .75rem;
+    padding: 0;
+    margin-bottom: .4rem;
     background: #fff;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+  }
+  .combo-day-list .day-block.is-past { background: #fff; border-color: #d8dee7; }
+  .combo-day-list .day-block.border-warning {
+    border-color: #e4c4c4 !important;
+    border-left: 3px solid #a92b2b !important;
+  }
+  .combo-day-list-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: .75rem;
+    margin: .9rem 0 .55rem;
+  }
+  .combo-day-list .day-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    min-height: 48px;
+    padding: .55rem .75rem;
+    color: #1c2738;
+    font-size: .78rem;
+    font-weight: 800;
+    cursor: pointer;
+    list-style: none;
+  }
+  .combo-day-list .day-summary::-webkit-details-marker { display: none; }
+  .combo-day-list .day-summary:hover { background: #f6f8fa; }
+  .combo-day-list .day-summary .badge.text-bg-light {
+    border-color: #d8dee7 !important;
+    background: #f3f5f7 !important;
+    color: #344054 !important;
+  }
+  .combo-day-list .day-summary .badge.text-bg-danger {
+    background: #fbe9e9 !important;
+    color: #8f2424 !important;
+  }
+  .combo-day-list .day-summary .badge.text-bg-primary {
+    background: #24344d !important;
+    color: #fff !important;
+  }
+  .combo-day-list .day-summary-metrics {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    font-size: .68rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .combo-day-list .day-summary-metrics > span {
+    padding: .2rem .4rem;
+    border-radius: .4rem;
+  }
+  .combo-day-list .day-summary-metrics .text-success {
+    background: #edf6f1;
+    color: #17613d !important;
+  }
+  .combo-day-list .day-summary-metrics .text-danger {
+    background: #faeeee;
+    color: #9c2f2f !important;
+  }
+  .combo-day-list .day-summary-chevron {
+    color: #64748b;
+    transition: transform .18s ease;
+  }
+  .combo-day-list .day-block[open] .day-summary-chevron { transform: rotate(180deg); }
+  .combo-day-list .day-block[open] .day-summary {
+    background: #f5f7fa;
+    border-bottom: 1px solid #e6eaf0;
+  }
+  .combo-day-list .day-content {
+    padding: .55rem .75rem .7rem;
+    background: #fff;
+  }
+  .combo-day-list #past-done-events .day-block { padding: .7rem .8rem; }
+  .combo-day-list .day-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    margin-bottom: .35rem;
+  }
+  .combo-day-list .day-toolbar > .small { color: #475467 !important; }
+  .combo-day-list .day-toolbar .btn {
+    border-color: #b9c3cf;
+    background: #fff;
+    color: #344054;
+    font-weight: 700;
+  }
+  .combo-day-list .day-toolbar .btn:hover {
+    border-color: #24344d;
+    background: #24344d;
+    color: #fff;
   }
   .combo-day-list .day-title {
     font-weight: 800;
@@ -378,136 +641,591 @@
     flex-wrap: wrap;
     gap: .35rem .85rem;
     align-items: flex-start;
-    padding: .45rem 0;
+    padding: .4rem 0;
     border-top: 1px dashed #e2e8f0;
   }
+  .combo-day-list .event-row.needs-confirm {
+    padding-left: .55rem;
+    box-shadow: inset 3px 0 0 #a92b2b;
+    animation: none;
+  }
+  .combo-day-list .event-row .badge.text-bg-warning {
+    background: #fff2d8 !important;
+    color: #754a00 !important;
+  }
+  .combo-day-list .event-row.is-past,
+  .combo-day-list .event-row.is-past .fw-semibold {
+    color: #465468 !important;
+  }
+  .combo-day-list .event-row.is-past .text-success { color: #17613d !important; }
+  .combo-day-list .event-row.is-past .text-danger { color: #9c2f2f !important; }
   .combo-day-list .event-row:first-of-type { border-top: 0; padding-top: 0; }
   .combo-day-list .event-meta {
-    min-width: 4.5rem;
+    min-width: 3.5rem;
     font-weight: 800;
     color: #047857;
   }
   @media (max-width: 767.98px) {
+    .combo-day-list-head { align-items: flex-start; }
+    .combo-day-list-head > span { display: none; }
+    .combo-day-list .day-summary { align-items: flex-start; }
+    .combo-day-list .day-summary-metrics {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: .1rem;
+    }
+    .combo-day-list .day-summary-metrics .text-success { display: none; }
+    .combo-day-list .day-toolbar { align-items: flex-start; flex-direction: column; }
+  }
+  @media (max-width: 767.98px) {
     .combo-cal { gap: .25rem; }
-    .combo-cal-day { min-height: 84px; padding: .3rem; }
+    .combo-cal-day { min-height: 64px; padding: .3rem; }
     .combo-event-chip { font-size: .62rem; padding: .22rem .3rem; }
+  }
+
+  .combo-ops-body {
+    background: #f3f5f8;
+    color: #172033;
+  }
+  .combo-detail-page { max-width: none; }
+  .combo-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .8rem;
+    color: #64748b;
+    font-size: .8rem;
+    text-decoration: none;
+  }
+  .combo-breadcrumb:hover { color: #172033; }
+  .combo-command {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.25rem 1.4rem;
+    margin-bottom: 1rem;
+    background: #172033;
+    color: #fff;
+    border-radius: 1rem;
+  }
+  .combo-command-kicker {
+    margin: 0 0 .25rem;
+    color: #a9b5c8;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .combo-command h1 {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-weight: 750;
+    letter-spacing: -.025em;
+  }
+  .combo-command .combo-meta-badges { margin-top: .65rem; }
+  .combo-command .badge {
+    background: rgba(255,255,255,.1) !important;
+    border: 1px solid rgba(255,255,255,.2) !important;
+    color: #fff !important;
+  }
+  .combo-command .combo-actions .btn { border-color: rgba(255,255,255,.3); }
+  .combo-command .combo-actions .btn-light {
+    background: #fff;
+    color: #172033;
+  }
+  .combo-command .combo-actions .btn-outline-light:hover {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+  }
+  .combo-workspace {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  .combo-sidebar {
+    position: sticky;
+    top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    align-items: stretch;
+  }
+  .combo-panel {
+    background: #fff;
+    border: 1px solid #dfe4eb;
+    border-radius: .9rem;
+    box-shadow: 0 5px 18px rgba(15,23,42,.035);
+  }
+  /* Anula section { padding: 4rem 0 } de style.css */
+  .combo-detail-page section {
+    padding: 0;
+  }
+  /* Contenido siempre arriba: sin justify/align center en estas secciones */
+  .combo-panel.combo-profile,
+  #combo-view-agenda {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  .combo-main,
+  #combo-agenda-root {
+    display: block;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  .combo-profile { overflow: hidden; }
+  .combo-profile-media {
+    display: block;
+    width: 100%;
+    height: 148px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    flex: 0 0 auto;
+    background-color: #e8ecf1;
+    background-size: cover;
+    background-position: center 22%;
+    background-repeat: no-repeat;
+  }
+  .combo-profile-media.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+  }
+  .combo-profile-body {
+    padding: .95rem;
+    flex: 0 0 auto;
+  }
+  .combo-profile-label {
+    color: #64748b;
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .combo-profile-price {
+    margin: .1rem 0 .8rem;
+    color: #172033;
+    font-size: 1.4rem;
+    font-weight: 800;
+  }
+  .combo-profile-prices {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    margin: .35rem 0 .85rem;
+  }
+  .combo-profile-price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .4rem .5rem;
+    background: #f6f7f9;
+    border-radius: .5rem;
+  }
+  .combo-profile-price-row .pkg-title {
+    font-size: .72rem;
+    font-weight: 700;
+    color: #334155;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .combo-profile-price-row .pkg-machine {
+    display: block;
+    font-size: .62rem;
+    font-weight: 600;
+    color: #94a3b8;
+    margin-top: .1rem;
+  }
+  .combo-profile-price-row .pkg-price {
+    flex-shrink: 0;
+    font-size: .82rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+  .combo-profile-prices-empty {
+    margin: .25rem 0 .75rem;
+    font-size: .75rem;
+    color: #94a3b8;
+  }
+  .combo-profile-description {
+    color: #526078;
+    font-size: .8rem;
+    line-height: 1.5;
+  }
+  .combo-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .45rem;
+    margin-top: .85rem;
+  }
+  .combo-stat {
+    padding: .65rem;
+    background: #f6f7f9;
+    border-radius: .65rem;
+  }
+  .combo-stat span {
+    display: block;
+    color: #64748b;
+    font-size: .62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .combo-stat strong { font-size: .85rem; }
+  .combo-view-nav {
+    display: grid;
+    gap: .3rem;
+    padding: .45rem;
+  }
+  .combo-view-nav a {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .7rem .75rem;
+    border-radius: .6rem;
+    color: #526078;
+    font-size: .82rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .combo-view-nav a:hover { background: #f2f4f7; color: #172033; }
+  .combo-view-nav a.active { background: #172033; color: #fff; }
+  .combo-main { min-width: 0; }
+  .combo-main-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .9rem 1rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e4e8ee;
+    border-radius: .9rem .9rem 0 0;
+  }
+  .combo-main-heading {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+  }
+  .combo-main-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    flex: 0 0 auto;
+    border-radius: .6rem;
+    background: #172033;
+    color: #fff;
+    font-size: .9rem;
+  }
+  .combo-main-title {
+    margin: 0;
+    color: #172033;
+    font-size: 1.12rem;
+    font-weight: 800;
+    letter-spacing: -.015em;
+  }
+  .combo-main-subtitle {
+    margin: .15rem 0 0;
+    color: #64748b;
+    font-size: .72rem;
+  }
+  #combo-view-agenda > .combo-main-head,
+  #combo-view-agenda > #combo-agenda-root {
+    flex: 0 0 auto;
+    width: 100%;
+    margin: 0;
+  }
+  #combo-agenda-root {
+    padding: .65rem .65rem .85rem;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  #combo-agenda-root .combo-cal,
+  #combo-agenda-root .combo-cal-nav,
+  #combo-agenda-root .combo-day-list,
+  #combo-agenda-root .combo-context-note,
+  #combo-agenda-root #combo-weeks-root {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .combo-cal-nav {
+    margin-bottom: .45rem;
+    padding: .4rem .5rem;
+    background: #f5f7f9;
+    border-radius: .75rem;
+  }
+  .combo-cal { gap: .25rem; }
+  .combo-cal-head { padding: .2rem 0; }
+  .combo-cal-day {
+    height: auto;
+    min-height: 68px;
+    padding: .3rem;
+    gap: .18rem;
+    border-color: #e1e6ed;
+    border-radius: .55rem;
+    box-shadow: none;
+    overflow: hidden;
+    justify-content: flex-start;
+  }
+  .combo-cal-day.has-events {
+    background: #f7fbf8;
+    border-color: #a9d8b8;
+  }
+  .combo-cal-day.today {
+    border-color: #172033;
+    box-shadow: inset 0 0 0 1px #172033;
+  }
+  .combo-cal-day.today .combo-cal-daynum > span:first-child { background: #172033; }
+  .combo-event-chip {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    flex: 0 0 auto;
+    min-height: 19px;
+    padding: .16rem .25rem;
+    font-size: .6rem;
+    line-height: 1.15;
+  }
+  .combo-event-chip .chip-time {
+    display: inline;
+    flex: 0 0 auto;
+  }
+  .combo-event-chip .chip-place {
+    display: block;
+    min-width: 0;
+    flex: 1;
+  }
+  .combo-event-chip .chip-dept { display: none; }
+  .combo-event-chip .chip-machine { display: none; }
+  .combo-more-events {
+    display: block;
+    margin-top: auto;
+    padding: .16rem .25rem;
+    border-radius: .4rem;
+    background: #e9edf2;
+    color: #334155;
+    font-size: .65rem;
+    font-weight: 800;
+    text-align: center;
+    text-decoration: none;
+  }
+  .combo-more-events:hover { background: #dde3ea; color: #172033; }
+  .combo-context-note {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: .7rem .8rem;
+    margin: .75rem 0 1rem;
+    color: #526078;
+    background: #f6f7f9;
+    border-radius: .65rem;
+    font-size: .73rem;
+  }
+  @media (max-width: 991.98px) {
+    .combo-workspace { grid-template-columns: 1fr; }
+    .combo-sidebar { position: static; }
+    .combo-panel.combo-profile {
+      display: grid !important;
+      grid-template-columns: 150px 1fr;
+      align-items: stretch !important;
+      justify-content: stretch !important;
+    }
+    .combo-profile-media {
+      width: 100%;
+      height: 100%;
+      min-height: 160px;
+    }
+    .combo-view-nav { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 767.98px) {
+    .combo-command { flex-direction: column; padding: 1rem; }
+    .combo-command .combo-actions { width: 100%; }
+    .combo-command .combo-actions .btn:first-child { flex: 1; }
+    .combo-panel.combo-profile {
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .combo-profile-media {
+      width: 100%;
+      height: 140px;
+      min-height: 0;
+    }
+    #combo-agenda-root { padding: .65rem; }
+    .combo-main-head { align-items: flex-start; }
+    .combo-cal-day { height: auto; min-height: 64px; }
   }
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4 combo-detail-page">
-  <a href="{% url 'store:inventory_dashboard' %}#combos" class="text-decoration-none small text-muted">
-    <i class="bi bi-arrow-left"></i> Volver a inventario
+  <a href="{% url 'store:quotation_list' %}" class="combo-breadcrumb">
+    <i class="bi bi-arrow-left"></i> Cotizaciones
   </a>
 
-  <div class="mt-2 mb-3">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
-      <div class="flex-grow-1">
-        <h1 class="h4 fw-bold mb-2">{{ combo.name }}</h1>
-        <div class="combo-meta-badges">
-          <span class="badge text-bg-{% if combo.available %}success{% else %}secondary{% endif %}">
-            {% if combo.available %}Disponible{% else %}No disponible{% endif %}
-          </span>
-          {% if combo.for_events %}<span class="badge text-bg-success">Para eventos</span>{% endif %}
-          <span class="badge text-bg-light text-dark border">{{ combo.get_period_type_display }}</span>
-          <span class="badge text-bg-info d-none" id="combo-future-header-badge">
-            <i class="bi bi-calendar2-week me-1"></i>Futuros agendamientos: <span data-role="future-total">0</span>
-          </span>
-        </div>
-      </div>
-      <div class="combo-actions">
-        <a href="{% url 'store:inventory_combo_schedule' combo.id %}" class="btn btn-success">
-          <i class="bi bi-calendar-plus"></i> Agendar
-        </a>
-        <a href="{% url 'store:inventory_combo_edit' combo.id %}" class="btn btn-outline-primary">
-          <i class="bi bi-pencil"></i> Editar
-        </a>
-        <a href="{% url 'store:inventory_combo_delete' combo.id %}" class="btn btn-outline-danger">
-          <i class="bi bi-trash"></i> Eliminar
-        </a>
+  <header class="combo-command ops-page-head">
+    <div>
+      <p class="combo-command-kicker">Portafolio de eventos · agenda única</p>
+      <h1 class="ops-title">{% if is_event_portfolio %}Portafolio de eventos{% else %}{{ combo.name }}{% endif %}</h1>
+      <div class="combo-meta-badges">
+        {% if is_event_portfolio %}
+        <span class="badge">Todos los eventos</span>
+        {% if combo.name %}<span class="badge">{{ combo.name }}</span>{% endif %}
+        {% endif %}
+        <span class="badge">
+          <i class="bi bi-circle-fill me-1 {% if combo.available %}text-success{% else %}text-secondary{% endif %}" style="font-size:.45rem"></i>
+          {% if combo.available %}Disponible{% else %}No disponible{% endif %}
+        </span>
+        {% if combo.for_events %}<span class="badge">Eventos</span>{% endif %}
+        <span class="badge">{{ combo.get_period_type_display }}</span>
+        <span class="badge d-none" id="combo-future-header-badge">
+          Futuros: <span data-role="future-total">0</span>
+        </span>
       </div>
     </div>
-  </div>
+    <div class="combo-actions">
+      <a href="{% url 'store:quotation' %}" class="btn btn-light">
+        <i class="bi bi-file-earmark-plus"></i> Nueva cotización
+      </a>
+      <a href="{% url 'store:inventory_combo_edit' combo.id %}" class="btn btn-outline-light">
+        <i class="bi bi-pencil"></i> Editar
+      </a>
+    </div>
+  </header>
 
-  <div class="card border-0 shadow-sm mb-3">
-    <div class="card-body">
-      <div class="row g-3">
+  <div class="combo-workspace">
+    <aside class="combo-sidebar">
+      <section class="combo-panel combo-profile">
         {% if combo.image %}
-        <div class="col-md-3">
-          <img src="{{ combo.image.url }}" alt="{{ combo.name }}" class="img-fluid rounded">
+        <div class="combo-profile-media" role="img" aria-label="{{ combo.name }}" style="background-image:url('{{ combo.image.url }}')"></div>
+        {% else %}
+        <div class="combo-profile-media is-empty" aria-hidden="true">
+          <i class="bi bi-box-seam fs-1"></i>
         </div>
         {% endif %}
-        <div class="{% if combo.image %}col-md-9{% else %}col-12{% endif %}">
-          {% if combo.description %}
-          <p class="mb-2">{{ combo.description|linebreaksbr }}</p>
+        <div class="combo-profile-body">
+          {% if is_event_portfolio %}
+          <div class="combo-profile-label">Precios del portafolio</div>
+          {% if portfolio_packages %}
+          <div class="combo-profile-prices">
+            {% for pkg in portfolio_packages %}
+            <div class="combo-profile-price-row">
+              <div class="pkg-title">
+                {{ pkg.title }}
+                {% if pkg.machine %}
+                <span class="pkg-machine">{{ pkg.machine.name }}</span>
+                {% endif %}
+              </div>
+              <div class="pkg-price">
+                {% if pkg.price_label %}
+                  {{ pkg.price_label }}
+                {% elif pkg.price_total is not None %}
+                  {{ pkg.price_total|pesos_colombianos }}
+                {% else %}
+                  —
+                {% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
           {% else %}
-          <p class="text-muted mb-2">Sin descripción.</p>
+          <p class="combo-profile-prices-empty">Sin paquetes de precio configurados.</p>
           {% endif %}
-          <div class="row g-2">
-            <div class="col-sm-4">
-              <div class="small text-muted">Suma de elementos</div>
-              <div class="fw-semibold">{{ combo.items_subtotal|pesos_colombianos }}</div>
+          {% else %}
+          <div class="combo-profile-label">Precio</div>
+          <div class="combo-profile-price">{{ combo.selling_price|pesos_colombianos }}</div>
+          {% endif %}
+          <div class="combo-profile-description">
+            {% if combo.description %}
+              {{ combo.description|truncatechars:180|linebreaksbr }}
+            {% else %}
+              Sin descripción comercial.
+            {% endif %}
+          </div>
+          <div class="combo-stats">
+            <div class="combo-stat">
+              <span>Elementos</span>
+              <strong>{{ combo.items_count }}</strong>
             </div>
-            <div class="col-sm-4">
-              <div class="small text-muted">Precio del paquete</div>
-              <div class="fw-bold text-success fs-5">{{ combo.selling_price|pesos_colombianos }}</div>
-              {% if combo.package_price != None %}
-              <div class="small text-muted">Precio fijo definido</div>
-              {% else %}
-              <div class="small text-muted">= suma de elementos</div>
-              {% endif %}
-            </div>
-            <div class="col-sm-4">
-              <div class="small text-muted">Elementos</div>
-              <div class="fw-semibold">{{ combo.items_count }}</div>
+            <div class="combo-stat">
+              <span>Subtotal</span>
+              <strong>{{ combo.items_subtotal|pesos_colombianos }}</strong>
             </div>
           </div>
           {% if combo.notes %}
-          <div class="mt-3 small">
-            <span class="text-muted">Notas:</span> {{ combo.notes }}
+          <div class="combo-context-note mb-0 mt-2">
+            <i class="bi bi-journal-text"></i>
+            <span><strong>Nota interna:</strong> {{ combo.notes|truncatechars:120 }}</span>
           </div>
           {% endif %}
         </div>
-      </div>
-    </div>
-  </div>
+      </section>
 
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <div class="btn-group" role="group" aria-label="Vista del combo">
-      <a class="btn btn-sm {% if show_metrics %}btn-outline-dark{% else %}btn-dark{% endif %}" href="{% url 'store:inventory_combo_detail' combo.id %}?cal={{ cal_year }}-{{ cal_month|stringformat:'02d' }}">Agenda</a>
-      <a class="btn btn-sm {% if show_metrics %}btn-dark{% else %}btn-outline-dark{% endif %}" href="{% url 'store:inventory_combo_detail' combo.id %}?vista=metricas&anio={{ year|default:cal_year }}">Métricas</a>
-    </div>
-    <a class="small" href="{% url 'store:inventory_combo_metrics' %}?combo={{ combo.id }}&anio={{ year|default:cal_year }}">Ver todas las métricas</a>
-  </div>
+      <nav class="combo-panel combo-view-nav" aria-label="Secciones del combo">
+        <a class="{% if not show_metrics %}active{% endif %}" href="{% url 'store:inventory_combo_detail' combo.id %}?cal={{ cal_year }}-{{ cal_month|stringformat:'02d' }}">
+          <i class="bi bi-calendar3"></i> Agenda operativa
+        </a>
+        <a class="{% if show_metrics %}active{% endif %}" href="{% url 'store:inventory_combo_detail' combo.id %}?vista=metricas&anio={{ year|default:cal_year }}">
+          <i class="bi bi-bar-chart"></i> Rendimiento
+        </a>
+      </nav>
 
-  {% if show_metrics %}
-  <div class="mb-3">
-    {% include "store/inventory/partials/combo_metrics_loader.html" %}
-  </div>
-  {% else %}
-  <div class="card border-0 shadow-sm mb-3" id="combo-view-agenda">
-    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <span class="fw-bold"><i class="bi bi-calendar3 me-1"></i> Agenda de este combo</span>
-      <div class="d-flex flex-wrap gap-2" id="combo-agenda-header-pills">
-        <span class="agenda-pill text-bg-success d-none" data-role="next-week-pill">Próxima semana: <span data-n>0</span></span>
-        <span class="agenda-pill text-bg-info d-none" data-role="future-pill">Futuros: <span data-n>0</span></span>
-      </div>
-    </div>
-    <div class="card-body" id="combo-agenda-root"
+      <a class="btn btn-sm btn-outline-secondary w-100" href="{% url 'store:inventory_combo_metrics' %}?combo={{ combo.id }}&anio={{ year|default:cal_year }}">
+        Ver reporte general
+      </a>
+    </aside>
+
+    <main class="combo-main">
+      {% if show_metrics %}
+      <section class="combo-panel">
+        <div class="combo-main-head">
+          <div>
+            <h2 class="combo-main-title">Rendimiento del portafolio</h2>
+            <p class="combo-main-subtitle">Actividad, ventas y comportamiento durante {{ year|default:cal_year }}.</p>
+          </div>
+        </div>
+        <div class="p-3">
+          {% include "store/inventory/partials/combo_metrics_loader.html" %}
+        </div>
+      </section>
+      {% else %}
+      <section class="combo-panel" id="combo-view-agenda">
+        <div class="combo-main-head">
+          <div class="combo-main-heading">
+            <span class="combo-main-icon" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+            <div>
+              <h2 class="combo-main-title">Agenda operativa</h2>
+              <p class="combo-main-subtitle">Control de eventos, pagos, operarios y máquinas.</p>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2" id="combo-agenda-header-pills">
+            <div class="combo-agenda-overlay" id="comboAgendaOverlay">
+              <div class="combo-agenda-overlay-card">
+                <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+                <span>Cargando eventos…</span>
+              </div>
+            </div>
+            <span class="agenda-pill text-bg-success d-none" data-role="next-week-pill">Próxima semana: <span data-n>0</span></span>
+            <span class="agenda-pill text-bg-info d-none" data-role="future-pill">Futuros: <span data-n>0</span></span>
+          </div>
+        </div>
+        <div id="combo-agenda-root"
          data-combo-id="{{ combo.id }}"
          data-cal="{{ cal_year }}-{{ cal_month|stringformat:'02d' }}"
          data-lazy="{{ lazy_load_agenda|yesno:'1,0' }}"
          data-calendar-url="{% url 'store:inventory_combo_calendar_ajax' combo.id %}"
          data-booking-detail-url-template="{% url 'store:inventory_combo_booking_detail_ajax' booking_id=0 %}"
          data-operator-create-url="{% url 'store:inventory_field_operator_create' %}">
-      <div class="combo-agenda-overlay" id="comboAgendaOverlay">
-        <div class="combo-agenda-overlay-card">
-          <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
-          <span>Cargando eventos…</span>
-        </div>
-      </div>
-
       <div class="combo-cal-nav">
         <button type="button" class="btn btn-sm btn-outline-secondary" id="combo-cal-prev"
                 data-cal="{{ prev_cal }}">
@@ -538,15 +1256,12 @@
         </div>
         {% endfor %}
       </div>
-      <div class="small text-muted mb-4">
-        Cada día muestra la <strong>hora</strong>, el <strong>lugar</strong> y el <strong>departamento</strong> (color).
-        Haz clic en un evento para ver el detalle.
-        En el listado puedes <strong>descargar el resumen PDF del día</strong>
-        o la <strong>hoja por departamento</strong>
-        (cliente, teléfono, saldo, dirección y notas).
+      <div class="combo-context-note">
+        <i class="bi bi-info-circle"></i>
+        <span>Selecciona un evento para gestionar pagos, operario, máquinas y notas. En el detalle mensual puedes abrir o descargar la hoja operativa del día.</span>
       </div>
 
-      <div class="combo-day-list mb-4" id="combo-cal-detail">
+      <div class="combo-day-list mb-3" id="combo-cal-detail">
         <div class="text-muted small py-2">
           <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
           Cargando detalle del mes…
@@ -572,15 +1287,23 @@
           <span class="combo-agenda-skel" style="width:55%"></span>
         </div>
       </div>
-    </div>
+        </div>
+      </section>
+      {% endif %}
+    </main>
   </div>
-  {% endif %}
 
   <div class="modal fade combo-event-modal" id="comboEventDetailModal" tabindex="-1" aria-labelledby="comboEventDetailLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
       <div class="modal-content rounded-3 shadow">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold" id="comboEventDetailLabel">Detalle del evento</h5>
+          <div class="modal-heading">
+            <span class="modal-heading-icon" aria-hidden="true"><i class="bi bi-calendar-event"></i></span>
+            <div>
+              <h5 class="modal-title fw-bold" id="comboEventDetailLabel">Detalle del evento</h5>
+              <small>Información comercial y coordinación operativa</small>
+            </div>
+          </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
@@ -590,52 +1313,58 @@
           <div id="combo-event-modal-error" class="alert alert-danger d-none mb-0"></div>
           <div id="combo-event-modal-body" class="d-none">
             <div class="row g-2">
-              <div class="col-md-8">
+              <div class="col-12">
+                <section class="event-overview">
+                  <div class="row g-3">
+              <div class="col-md-6">
                 <div class="modal-label">Cliente</div>
                 <div class="modal-value" id="ev-client"></div>
               </div>
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <div class="modal-label">Estado agenda</div>
                 <div class="modal-value" id="ev-status"></div>
               </div>
-              <div class="col-md-4">
+              <div class="col-md-3">
+                <div class="modal-label">Cotización</div>
+                <div class="modal-value" id="ev-quote"></div>
+              </div>
+              <div class="col-md-3">
                 <div class="modal-label">Fecha</div>
                 <div class="modal-value" id="ev-date"></div>
               </div>
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <div class="modal-label">Hora</div>
                 <div class="modal-value" id="ev-time"></div>
               </div>
-              <div class="col-md-4">
-                <div class="modal-label">Cotización</div>
-                <div class="modal-value" id="ev-quote"></div>
+              <div class="col-md-3">
+                <div class="modal-label">Teléfono</div>
+                <div class="modal-value" id="ev-phone"></div>
+              </div>
+              <div class="col-md-3">
+                <div class="modal-label">Pedido</div>
+                <div class="modal-value" id="ev-order-status"></div>
               </div>
               <div class="col-12">
                 <div class="modal-label">Lugar</div>
                 <div class="modal-value" id="ev-place"></div>
               </div>
-              <div class="col-md-6">
-                <div class="modal-label">Teléfono</div>
-                <div class="modal-value" id="ev-phone"></div>
-              </div>
-              <div class="col-md-6">
-                <div class="modal-label">Pedido</div>
-                <div class="modal-value" id="ev-order-status"></div>
+                  </div>
+                </section>
               </div>
 
-              <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
+              <div class="col-lg-6">
+                <div class="event-modal-card">
                   <div class="modal-label mb-2">Pagos de este evento</div>
-                  <div class="row g-2">
-                    <div class="col-4">
+                  <div class="event-payment-grid">
+                    <div class="event-payment-stat">
                       <div class="small text-muted">Total</div>
                       <div class="fw-bold" id="ev-total">—</div>
                     </div>
-                    <div class="col-4">
+                    <div class="event-payment-stat">
                       <div class="small text-muted">Abonado</div>
                       <div class="fw-bold text-success" id="ev-paid">—</div>
                     </div>
-                    <div class="col-4">
+                    <div class="event-payment-stat">
                       <div class="small text-muted">Por pagar</div>
                       <div class="fw-bold text-warning-emphasis" id="ev-remaining">—</div>
                     </div>
@@ -643,8 +1372,8 @@
                 </div>
               </div>
 
-              <div class="col-12">
-                <div class="border rounded-3 p-3" style="background:#fff7ed;border-color:#fed7aa!important;">
+              <div class="col-lg-6">
+                <div class="event-modal-card event-modal-card--day">
                   <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                     <div class="modal-label mb-0">Totales del día</div>
                     <span class="badge text-bg-light text-dark border" id="ev-day-count">0 eventos</span>
@@ -663,12 +1392,34 @@
                       <div class="fw-bold text-danger" id="ev-day-remaining">—</div>
                     </div>
                   </div>
-                  <div id="ev-day-events" class="small"></div>
+                  <details class="event-day-breakdown">
+                    <summary>Ver desglose de eventos del día</summary>
+                    <div id="ev-day-events" class="small pt-2"></div>
+                  </details>
                 </div>
               </div>
 
-              <div class="col-12">
-                <div class="border rounded-3 p-3">
+              <div class="col-12 d-none" id="ev-quote-preview">
+                <section class="event-quote-preview">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div>
+                      <div class="modal-label mb-0">Cotización</div>
+                      <strong id="ev-quote-preview-title">Vista de cotización</strong>
+                    </div>
+                    <a href="#" class="btn btn-sm btn-outline-secondary" id="ev-quote-open" target="_blank" rel="noopener">
+                      Abrir ficha completa <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                  </div>
+                  <iframe id="ev-quote-frame"
+                          class="event-quote-frame"
+                          title="Vista de cotización"
+                          loading="lazy"
+                          src="about:blank"></iframe>
+                </section>
+              </div>
+
+              <div class="col-lg-6">
+                <div class="event-modal-card">
                   <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                     <div class="modal-label mb-0">Operario</div>
                     <span class="small text-muted d-none" id="ev-operator-status"></span>
@@ -687,7 +1438,9 @@
                   </div>
                   <div class="small text-danger d-none mt-2" id="ev-operator-conflict"></div>
                   <div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
-                    <button type="button" class="btn btn-sm btn-link px-0" id="ev-operator-new-toggle">Nuevo operario</button>
+                    <button type="button" class="btn btn-sm btn-link px-0" id="ev-operator-new-toggle">
+                      <i class="bi bi-person-plus"></i> Nuevo operario
+                    </button>
                     <button type="button" class="btn btn-sm btn-dark" id="ev-operator-save-btn" disabled>
                       <i class="bi bi-person-check"></i> Guardar asignación
                     </button>
@@ -706,23 +1459,25 @@
                 </div>
               </div>
 
-              <div class="col-12">
-                <div class="border rounded-3 p-3">
+              <div class="col-lg-6">
+                <div class="event-modal-card">
                   <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                     <div class="modal-label mb-0">Máquinas de granizado</div>
                     <span class="small text-muted d-none" id="ev-machines-status"></span>
                   </div>
                   <div id="ev-machines" class="d-flex flex-column gap-2"></div>
                   <div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
-                    <button type="button" class="btn btn-sm btn-link px-0" id="ev-machine-add">Agregar máquina</button>
+                    <button type="button" class="btn btn-sm btn-link px-0" id="ev-machine-add">
+                      <i class="bi bi-plus-circle"></i> Agregar máquina
+                    </button>
                     <button type="button" class="btn btn-sm btn-dark" id="ev-machines-save" disabled>
-                      Guardar máquinas
+                      <i class="bi bi-check2"></i> Guardar máquinas
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div class="col-12">
+              <div class="col-12 event-modal-card">
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                   <div class="modal-label mb-0">Notas</div>
                   <span class="small text-muted d-none" id="ev-notes-status"></span>
@@ -739,9 +1494,11 @@
           </div>
         </div>
         <div class="modal-footer flex-wrap gap-2">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
-          <a href="#" class="btn btn-outline-dark d-none" id="ev-quote-btn" target="_blank" rel="noopener">
-            <i class="bi bi-file-earmark-text"></i> Ver COT
+          <button type="button" class="btn btn-outline-secondary me-auto" data-bs-dismiss="modal">
+            <i class="bi bi-x-lg"></i> Cerrar
+          </button>
+          <a href="#" class="btn btn-outline-secondary d-none" id="ev-quote-btn">
+            <i class="bi bi-file-earmark-text"></i> Vista COT
           </a>
           <a href="#" class="btn btn-warning d-none" id="ev-review-btn">
             <i class="bi bi-star"></i> <span data-role="review-label">Activar reseña</span>
@@ -785,7 +1542,7 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script>
 (function () {
   const root = document.getElementById('combo-agenda-root');
@@ -829,6 +1586,12 @@
   const machinesSave = document.getElementById('ev-machines-save');
   const machinesStatus = document.getElementById('ev-machines-status');
   const machineAdd = document.getElementById('ev-machine-add');
+  const quotePreviewEl = document.getElementById('ev-quote-preview');
+  const quoteButton = document.getElementById('ev-quote-btn');
+  const quoteOpen = document.getElementById('ev-quote-open');
+  const quoteFrame = document.getElementById('ev-quote-frame');
+  let currentQuotationUrl = '';
+  let currentQuotationId = null;
 
   function getCsrfToken() {
     const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
@@ -865,6 +1628,47 @@
   function money(n) {
     var v = Math.round(Number(n) || 0);
     return '$' + v.toLocaleString('es-CO');
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+    });
+  }
+
+  function quotationEmbedUrl(url) {
+    if (!url) return '';
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'embed=1';
+  }
+
+  function resetQuotationPreview() {
+    currentQuotationUrl = '';
+    currentQuotationId = null;
+    if (quotePreviewEl) quotePreviewEl.classList.add('d-none');
+    if (quoteFrame) quoteFrame.src = 'about:blank';
+    if (quoteOpen) quoteOpen.href = '#';
+    if (quoteButton) {
+      quoteButton.classList.remove('btn-secondary');
+      quoteButton.classList.add('btn-outline-secondary');
+      quoteButton.innerHTML = '<i class="bi bi-file-earmark-text"></i> Vista COT';
+    }
+  }
+
+  function prepareQuotationPreview(quotationId, url) {
+    currentQuotationId = quotationId || null;
+    currentQuotationUrl = url || '';
+    if (quotePreviewEl) quotePreviewEl.classList.add('d-none');
+    if (quoteFrame) quoteFrame.src = 'about:blank';
+    if (quoteOpen) quoteOpen.href = currentQuotationUrl || '#';
+    if (quoteButton) {
+      quoteButton.classList.remove('btn-secondary');
+      quoteButton.classList.add('btn-outline-secondary');
+      quoteButton.innerHTML = '<i class="bi bi-file-earmark-text"></i> Vista COT';
+    }
+    setText(
+      'ev-quote-preview-title',
+      currentQuotationId ? ('COT-' + currentQuotationId) : 'Vista de cotización'
+    );
   }
 
   function renderDayEvents(list) {
@@ -1093,7 +1897,9 @@
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn btn-sm btn-outline-danger';
-    remove.textContent = 'Quitar';
+    remove.innerHTML = '<i class="bi bi-trash"></i>';
+    remove.setAttribute('aria-label', 'Quitar máquina');
+    remove.title = 'Quitar máquina';
     remove.addEventListener('click', function () {
       row.remove();
       if (machinesSave) machinesSave.disabled = !machinesUrl;
@@ -1188,6 +1994,7 @@
     machineOptions = [];
     renderMachines([]);
     showOperatorConflict(0);
+    resetQuotationPreview();
     loadingEl.classList.remove('d-none');
     errorEl.classList.add('d-none');
     bodyEl.classList.add('d-none');
@@ -1246,8 +2053,7 @@
         renderMachines(data.machines || []);
 
         if (data.quotation_id && data.quotation_url) {
-          document.getElementById('ev-quote').innerHTML =
-            '<a href="' + data.quotation_url + '">COT-' + data.quotation_id + '</a>';
+          setText('ev-quote', 'COT-' + data.quotation_id);
         } else {
           setText('ev-quote', '—');
         }
@@ -1258,6 +2064,7 @@
         const deleteUrl = (data.delete_url || '#') + ((data.delete_url || '').indexOf('?') >= 0 ? '&' : '?') + 'next=' + encodeURIComponent(next);
         setLink('ev-delete-btn', deleteUrl, !!data.delete_url);
         setLink('ev-quote-btn', data.quotation_url, !!data.quotation_url);
+        prepareQuotationPreview(data.quotation_id, data.quotation_url);
         setLink('ev-review-btn', data.review_url, !!data.review_url);
         var reviewLabel = document.querySelector('#ev-review-btn [data-role="review-label"]');
         if (reviewLabel) {
@@ -1375,6 +2182,26 @@
           setNotesStatus('No se pudieron guardar las notas', true);
           syncNotesDirty();
         });
+    });
+  }
+
+  if (quoteButton) {
+    quoteButton.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!quotePreviewEl || !currentQuotationUrl) return;
+      const willOpen = quotePreviewEl.classList.contains('d-none');
+      quotePreviewEl.classList.toggle('d-none', !willOpen);
+      quoteButton.classList.toggle('btn-secondary', willOpen);
+      quoteButton.classList.toggle('btn-outline-secondary', !willOpen);
+      quoteButton.innerHTML = willOpen
+        ? '<i class="bi bi-chevron-up"></i> Ocultar COT'
+        : '<i class="bi bi-file-earmark-text"></i> Vista COT';
+      if (willOpen && quoteFrame) {
+        quoteFrame.src = quotationEmbedUrl(currentQuotationUrl);
+        quotePreviewEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else if (quoteFrame) {
+        quoteFrame.src = 'about:blank';
+      }
     });
   }
 

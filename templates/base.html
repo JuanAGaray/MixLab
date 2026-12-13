@@ -118,23 +118,16 @@
                     <li class="nav-item dropdown nav-item-manager">
                         <a class="nav-link dropdown-toggle" href="#" id="managerDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Manager</a>
                         <ul class="dropdown-menu dropdown-menu-premium" aria-labelledby="managerDropdown">
-                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-lightning-charge"></i> MixLab Managers</a></li>
+                            <li><h6 class="dropdown-header">Centro operativo</h6></li>
+                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid-1x2"></i> Panel diario</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-chat-dots"></i> Inbox</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:quotation_list' %}"><i class="bi bi-file-earmark-text"></i> Cotizaciones</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-inboxes"></i> Inbox</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:advisor_invite_list' %}"><i class="bi bi-link-45deg"></i> Enlace al cliente</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:service_reviews_dashboard' %}"><i class="bi bi-star"></i> Reseñas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:event_leads_list' %}"><i class="bi bi-calendar-heart"></i> Leads de eventos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'rentals:rental_list' %}"><i class="bi bi-calendar-check"></i> Alquileres (stock y solicitudes)</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:inventory_combo_metrics' %}"><i class="bi bi-calendar3"></i> Agenda y combos</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-boxes"></i> Inventario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:portfolio_manage' %}"><i class="bi bi-images"></i> Portafolio</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:prep_manage' %}"><i class="bi bi-clipboard-check"></i> Preparación</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:flow_diagram_list' %}"><i class="bi bi-diagram-3"></i> Diagramas de flujo</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear-wide-connected"></i> Configuración del sitio</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:drinzz_contract_edit' %}"><i class="bi bi-file-earmark-text"></i> Contrato Drinzz</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:client_list' %}"><i class="bi bi-people"></i> Clientes</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:staff_user_list' %}"><i class="bi bi-person-badge"></i> Personal (vendedores/admins)</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up"></i> Ventas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Gastos y pagos</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Finanzas</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear"></i> Configuración</a></li>
                         </ul>
                     </li>
                     {% endif %}
@@ -220,23 +213,16 @@
                             <i class="bi bi-speedometer2 me-1"></i> Manager
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="managerDropdownMobile">
-                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-lightning-charge"></i> MixLab Managers</a></li>
+                            <li><h6 class="dropdown-header">Centro operativo</h6></li>
+                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid-1x2"></i> Panel diario</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-chat-dots"></i> Inbox</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:quotation_list' %}"><i class="bi bi-file-earmark-text"></i> Cotizaciones</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-inboxes"></i> Inbox</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:advisor_invite_list' %}"><i class="bi bi-link-45deg"></i> Enlace al cliente</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:service_reviews_dashboard' %}"><i class="bi bi-star"></i> Reseñas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:event_leads_list' %}"><i class="bi bi-calendar-heart"></i> Leads de eventos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'rentals:rental_list' %}"><i class="bi bi-calendar-check"></i> Alquileres (stock y solicitudes)</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:inventory_combo_metrics' %}"><i class="bi bi-calendar3"></i> Agenda y combos</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-boxes"></i> Inventario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:portfolio_manage' %}"><i class="bi bi-images"></i> Portafolio</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:prep_manage' %}"><i class="bi bi-clipboard-check"></i> Preparación</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:flow_diagram_list' %}"><i class="bi bi-diagram-3"></i> Diagramas de flujo</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear-wide-connected"></i> Configuración del sitio</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:drinzz_contract_edit' %}"><i class="bi bi-file-earmark-text"></i> Contrato Drinzz</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:client_list' %}"><i class="bi bi-people"></i> Clientes</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:staff_user_list' %}"><i class="bi bi-person-badge"></i> Personal (vendedores/admins)</a></li>
                             <li><a class="dropdown-item" href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up"></i> Ventas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Gastos y pagos</a></li>
+                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Finanzas</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear"></i> Configuración</a></li>
                         </ul>
                     </li>
                     {% endif %}

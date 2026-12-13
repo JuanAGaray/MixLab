@@ -1,14 +1,21 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Eliminar producto base - MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-5">
   <div class="row justify-content-center">
     <div class="col-md-6">
+      <header class="ops-page-head">
+        <div>
+          <p class="ops-eyebrow">Acción irreversible</p>
+          <h1 class="ops-title">Eliminar producto base</h1>
+          <p class="ops-subtitle">El producto dejará de aparecer en la calculadora.</p>
+        </div>
+      </header>
       <div class="card border-0 shadow-sm">
         <div class="card-body p-4 text-center">
-          <h2 class="h5 mb-3">¿Eliminar este producto base?</h2>
+          <p class="fw-semibold mb-3">¿Eliminar este producto base?</p>
           <p class="mb-1 fw-semibold">{{ item.name }}</p>
           <p class="text-muted small mb-4">Proporción {{ item.ratio_display }} — ya no aparecerá en la calculadora.</p>
           <form method="post" class="d-flex justify-content-center gap-2">

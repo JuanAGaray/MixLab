@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}Remitir requisitos · COT-{{ quote.id }} - MixLab{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .co-card {
     background: #fff;
@@ -113,13 +113,21 @@
 </style>
 {% endblock %}
 
-{% block content %}
-<div class="container my-4">
+{% block operations_content %}
+<div>
+  <div class="ops-page-head mb-4">
+    <div>
   <a href="{% url 'store:quotation_detail' quotation_id=quote.id %}" class="text-decoration-none small text-muted">
     <i class="bi bi-arrow-left"></i> Volver a cotización
   </a>
-  <h1 class="h4 fw-bold mt-2 mb-1">Remitir requisitos al cliente</h1>
-  <p class="text-muted">COT-{{ quote.id }} · {{ quote.display_client_name }} · <strong>{{ quote.display_client_kind }}</strong></p>
+      <div class="ops-eyebrow mt-2">Alquiler</div>
+      <h1 class="ops-title">Remitir requisitos al cliente</h1>
+      <p class="ops-subtitle">COT-{{ quote.id }} · {{ quote.display_client_name }} · <strong>{{ quote.display_client_kind }}</strong></p>
+    </div>
+    <a href="{% url 'store:quotation_machine_parts' quotation_id=quote.id %}" class="btn btn-primary">
+      <i class="bi bi-tools"></i> Editar partes y costos
+    </a>
+  </div>
 
   <div class="co-card">
     <div class="co-head d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -360,6 +368,10 @@
     </div>
   </div>
 </div>
+
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
 function copyText(elId, btn) {
   var el = document.getElementById(elId);

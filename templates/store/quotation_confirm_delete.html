@@ -1,13 +1,20 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 
 {% block title %}Eliminar Cotización - MixLab{% endblock %}
 
-{% block content %}
-<div class="container my-5">
+{% block operations_content %}
+<div>
+  <div class="ops-page-head mb-4">
+    <div>
+      <div class="ops-eyebrow">Acción irreversible</div>
+      <h1 class="ops-title">Eliminar cotización</h1>
+      <p class="ops-subtitle">Confirma la eliminación definitiva de COT{{ quote.id }}.</p>
+    </div>
+  </div>
   <div class="row justify-content-center">
     <div class="col-md-6">
-      <div class="card shadow-sm border-danger">
+      <div class="card ops-card border-danger">
         <div class="card-header bg-danger text-white">
           <h4 class="mb-0"><i class="bi bi-exclamation-triangle"></i> Eliminar Cotización</h4>
         </div>

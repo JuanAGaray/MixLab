@@ -1,9 +1,9 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 {% load store_tags %}
 
 {% block title %}Partes y costos · COT-{{ quote.id }}{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .mp-card {
     background: #fff;
@@ -33,13 +33,18 @@
 </style>
 {% endblock %}
 
-{% block content %}
-<div class="container my-4">
+{% block operations_content %}
+<div>
+  <div class="ops-page-head mb-4">
+    <div>
   <a href="{% url 'store:quotation_client_onboarding_manage' quotation_id=quote.id %}" class="text-decoration-none small text-muted">
     <i class="bi bi-arrow-left"></i> Volver a remitir requisitos
   </a>
-  <h1 class="h4 fw-bold mt-2 mb-1">Partes de máquina y costos de daño</h1>
-  <p class="text-muted">COT-{{ quote.id }} · {{ quote.display_client_name }}</p>
+      <div class="ops-eyebrow mt-2">Inventario de alquiler</div>
+      <h1 class="ops-title">Partes de máquina y costos de daño</h1>
+      <p class="ops-subtitle">COT-{{ quote.id }} · {{ quote.display_client_name }}</p>
+    </div>
+  </div>
 
   <div class="alert alert-info py-2 small">
     Estos valores se muestran al cliente en el formulario de requisitos. En caso de pérdida o daño,

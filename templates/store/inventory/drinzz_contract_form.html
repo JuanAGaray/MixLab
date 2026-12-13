@@ -1,24 +1,23 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load store_tags %}
 
 {% block title %}Contrato Drinzz - MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4 my-md-5" style="max-width: 920px;">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <header class="ops-page-head">
     <div>
-      <a href="{% url 'store:alianza_drinzz' %}" class="text-decoration-none small text-muted">
-        <i class="bi bi-arrow-left"></i> Ver página de alianza
-      </a>
-      <h1 class="h4 mb-0 mt-1">Contrato Drinzz (editable)</h1>
-      <p class="text-muted small mb-0">Modifica los términos comerciales y cláusulas. El PDF se genera con estos datos.</p>
+      <p class="ops-eyebrow">Configuración comercial</p>
+      <h1 class="ops-title">Contrato Drinzz</h1>
+      <p class="ops-subtitle">Modifica los términos comerciales y cláusulas usados para generar el PDF.</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="ops-head-actions">
+      <a href="{% url 'store:alianza_drinzz' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Ver alianza</a>
       <a href="{% url 'store:drinzz_contract_pdf' %}?download=1" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">
         <i class="bi bi-file-earmark-pdf"></i> Ver / descargar PDF
       </a>
     </div>
-  </div>
+  </header>
 
   {% if messages %}
   {% for message in messages %}

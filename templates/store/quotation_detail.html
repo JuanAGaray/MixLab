@@ -1,8 +1,18 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 {% load store_tags %}
 
-{% block extra_css %}
+{% block body_class %}ops-body{% if embed %} ops-embed{% endif %}{% endblock %}
+
+{% block ops_extra_css %}
 <style>
+  body.ops-embed .ops-sidebar,
+  body.ops-embed .ops-mobilebar { display: none !important; }
+  body.ops-embed .ops-stage { margin-left: 0 !important; }
+  body.ops-embed .ops-content { padding: .65rem .7rem 1rem !important; }
+  body.ops-embed .qd-back { display: none !important; }
+  body.ops-embed .ops-page-head { margin-bottom: .75rem !important; gap: .55rem .75rem; }
+  body.ops-embed .ops-title { font-size: clamp(1.15rem, 3.5vw, 1.45rem); }
+  body.ops-embed .ops-subtitle { font-size: .76rem; margin-top: .2rem; }
   .qd-page {
     --qd-ink: #0f172a;
     --qd-muted: #475569;
@@ -28,32 +38,42 @@
     font-size: 0.86rem;
     font-weight: 500;
   }
+  .qd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.45rem;
+  }
   .qd-actions {
     position: relative;
-    min-width: 260px;
-    max-width: 320px;
-    align-self: flex-start;
+    min-width: 168px;
+    max-width: 220px;
+    align-self: stretch;
     z-index: 20;
   }
   .qd-actions-card {
     position: relative;
+    height: 100%;
     background: #fff;
     border: 1px solid var(--qd-line);
-    border-radius: 0.85rem;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    border-radius: 0.7rem;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
     overflow: visible;
   }
   .qd-actions-toggle {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem;
     width: 100%;
-    padding: 0.75rem 1rem;
+    height: 100%;
+    min-height: 2.35rem;
+    padding: 0.45rem 0.8rem;
     background: var(--qd-ink);
     color: #fff !important;
     border: none;
-    font-size: 0.88rem;
+    border-radius: 0.7rem;
+    font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
     transition: background .12s ease;
@@ -71,7 +91,7 @@
     transform: rotate(180deg);
   }
   .qd-actions-toggle[aria-expanded="true"] {
-    border-radius: 0.85rem 0.85rem 0 0;
+    border-radius: 0.7rem 0.7rem 0 0;
   }
   .qd-actions-body {
     position: absolute;
@@ -116,12 +136,12 @@
   .qd-action-item {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.55rem;
     width: 100%;
-    padding: 0.7rem 1rem;
+    padding: 0.55rem 0.85rem;
     text-decoration: none;
     color: var(--qd-ink) !important;
-    font-size: 0.88rem;
+    font-size: 0.82rem;
     font-weight: 600;
     background: transparent;
     border: none;
@@ -168,11 +188,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     border-radius: 999px;
     font-weight: 700;
-    font-size: 0.86rem;
-    padding: 0.55rem 1rem;
+    font-size: 0.8rem;
+    padding: 0.45rem 0.85rem;
+    min-height: 2.35rem;
     border: 1px solid transparent;
     text-decoration: none;
     line-height: 1.1;
@@ -206,7 +227,7 @@
   .qd-btn-accent {
     background: var(--qd-accent);
     color: #fff !important;
-    box-shadow: 0 8px 18px rgba(15, 111, 255, 0.25);
+    box-shadow: 0 4px 12px rgba(15, 111, 255, 0.2);
   }
   .qd-btn-accent:hover {
     background: var(--qd-accent-dark);
@@ -282,6 +303,40 @@
     text-transform: uppercase;
   }
   .qd-card-body { padding: 1.15rem; }
+  .qd-client-card .qd-card-head {
+    padding: 0.55rem 0.85rem;
+  }
+  .qd-client-card .qd-card-head h5 {
+    font-size: 0.78rem;
+  }
+  .qd-client-card .qd-card-body {
+    padding: 0.7rem 0.85rem 0.8rem;
+  }
+  .qd-client-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem 1rem;
+  }
+  .qd-client-field {
+    min-width: 0;
+    padding: 0.2rem 0;
+  }
+  .qd-client-field.qd-client-notes {
+    grid-column: 1 / -1;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--qd-line);
+    margin-top: 0.15rem;
+  }
+  .qd-client-field .qd-label {
+    margin-bottom: 0.05rem;
+    font-size: 0.66rem;
+    letter-spacing: 0.04em;
+  }
+  .qd-client-field .qd-value {
+    font-size: 0.88rem;
+    line-height: 1.25;
+    word-break: break-word;
+  }
   .qd-label {
     font-size: 0.72rem;
     font-weight: 800;
@@ -461,24 +516,133 @@
     background: #15803d;
     color: #fff !important;
   }
+  .qd-pay-list {
+    display: grid;
+    gap: 0.65rem;
+    margin-bottom: 0.85rem;
+  }
+  .qd-pay-item {
+    border: 1px solid var(--qd-line);
+    border-radius: 0.85rem;
+    background: #fff;
+    padding: 0.75rem 0.8rem;
+  }
+  .qd-pay-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.65rem;
+    margin-bottom: 0.55rem;
+  }
+  .qd-pay-item-amount {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--qd-ink);
+    line-height: 1.15;
+  }
+  .qd-pay-item-date {
+    font-size: 0.75rem;
+    color: var(--qd-muted);
+    font-weight: 600;
+  }
+  .qd-pay-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
+  }
+  .qd-pay-item-body {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.65rem;
+  }
+  .qd-pay-item-thumb {
+    width: 52px;
+    height: 52px;
+    object-fit: cover;
+    border-radius: 0.55rem;
+    border: 1px solid #e2e8f0;
+    flex-shrink: 0;
+  }
+  .qd-pay-item-by {
+    font-size: 0.78rem;
+    color: var(--qd-muted);
+    line-height: 1.3;
+    min-width: 0;
+  }
+  .qd-pay-item-actions .qd-btn,
+  .qd-pay-item-actions .btn {
+    width: 100%;
+  }
+  .qd-pay-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.45rem;
+  }
   @media (max-width: 767.98px) {
-    .qd-actions { width: 100%; max-width: none; }
+    .qd-toolbar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+    }
+    .qd-toolbar > .qd-btn,
+    .qd-toolbar > .qd-actions {
+      width: 100%;
+      max-width: none;
+      min-width: 0;
+    }
+    .qd-toolbar > .qd-btn {
+      font-size: 0.74rem;
+      padding: 0.4rem 0.55rem;
+      min-height: 2.2rem;
+    }
+    .qd-actions-toggle {
+      min-height: 2.2rem;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.74rem;
+    }
     .qd-actions-body {
       max-height: min(65vh, 480px);
     }
+    .qd-client-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3rem 0.7rem;
+    }
+    .qd-client-field .qd-value {
+      font-size: 0.82rem;
+    }
+    .qd-pay-actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.45rem;
+    }
+    .qd-pay-actions > .qd-btn,
+    .qd-pay-actions > form,
+    .qd-pay-actions > form .qd-btn {
+      width: 100%;
+    }
     .qd-paid-watermark { font-size: 2rem; right: 2%; }
+  }
+  @media (max-width: 420px) {
+    .qd-toolbar {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
 {% endblock %}
 
-{% block content %}
-<div class="container py-4 qd-page">
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+{% block operations_content %}
+<div class="qd-page">
+  <div class="ops-page-head mb-3">
     <div>
       <a href="{% url 'store:quotation_list' %}" class="btn btn-link btn-sm qd-back d-inline-flex align-items-center mb-2 p-0">
         <i class="bi bi-chevron-left me-1"></i> Volver al registro
       </a>
-      <h3 class="qd-title h4">
+      <div class="ops-eyebrow">Detalle de cotización</div>
+      <h1 class="ops-title">
         COT-{{ quote.id }} · {{ quote.display_client_name|default:"Sin cliente" }}
         {% if is_fully_paid %}
           <span class="badge text-bg-success align-middle ms-1">Pagado</span>
@@ -486,16 +650,22 @@
         {% if is_quote_closed %}
           <span class="badge text-bg-secondary align-middle ms-1">Cerrada</span>
         {% endif %}
-      </h3>
-      <div class="qd-meta mt-1">
+      </h1>
+      <p class="ops-subtitle qd-meta">
         Creada: {{ quote.created_at|date:"d/m/Y H:i" }}
         · Vence: {{ expires_at|date:"d/m/Y H:i" }}
         {% if quote.created_by %} · Por: {{ quote.created_by.username }}{% endif %}
         · Estado cotización: {{ quote.get_quotation_status_display }}
         · Pedido: {{ quote.get_order_status_display }}
-      </div>
+      </p>
     </div>
-    <div class="qd-actions">
+    <div class="qd-toolbar">
+      {% if can_edit_quote %}
+      <a class="qd-btn qd-btn-accent" href="{% url 'store:quotation_edit' quotation_id=quote.id %}">
+        <i class="bi bi-pencil-square"></i> <span class="d-none d-sm-inline">Modificar cotización</span><span class="d-inline d-sm-none">Modificar</span>
+      </a>
+      {% endif %}
+      <div class="qd-actions">
       <div class="qd-actions-card">
         <button class="qd-actions-toggle" type="button"
                 data-bs-toggle="collapse" data-bs-target="#qdActionsCollapse"
@@ -513,13 +683,7 @@
           </li>
           {% endif %}
 
-          {% if request.user.is_staff and not combo_booking %}
-          <li>
-            <a class="qd-action-item" href="{% url 'store:quotation_schedule' quotation_id=quote.id %}">
-              <i class="bi bi-calendar-plus"></i> Agendar evento
-            </a>
-          </li>
-          {% elif request.user.is_staff and combo_booking %}
+          {% if request.user.is_staff and combo_booking %}
           <li>
             <a class="qd-action-item" href="{% url 'store:inventory_combo_booking_edit' booking_id=combo_booking.id %}?next={{ request.path }}">
               <i class="bi bi-calendar-event"></i> Ver / editar agenda
@@ -536,7 +700,7 @@
 
           {% if client_wa.has_phone %}
           <li>
-            <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0">
+            <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…">
               {% csrf_token %}
               <input type="hidden" name="next" value="{{ request.path }}">
               <button type="submit" class="qd-action-item qd-action-wa">
@@ -546,7 +710,7 @@
           </li>
           {% if client_wa.needs_payment %}
           <li>
-            <form method="post" action="{% url 'store:quotation_wa_payment_reminder' quotation_id=quote.id %}" class="m-0">
+            <form method="post" action="{% url 'store:quotation_wa_payment_reminder' quotation_id=quote.id %}" class="m-0 js-wa-bg-send" data-wa-label="Enviando recordatorio por WhatsApp…">
               {% csrf_token %}
               <input type="hidden" name="next" value="{{ request.path }}">
               <button type="submit" class="qd-action-item qd-action-wa">
@@ -594,6 +758,7 @@
         </ul>
         </div>
       </div>
+      </div>
     </div>
   </div>
 
@@ -618,42 +783,42 @@
   </div>
   {% endif %}
 
-  <div class="qd-card mb-3">
+  <div class="qd-card qd-client-card mb-3">
     <div class="qd-card-head">
       <h5>Datos del cliente</h5>
     </div>
     <div class="qd-card-body">
-      <div class="row g-3">
-        <div class="col-md-6">
+      <div class="qd-client-grid">
+        <div class="qd-client-field">
           <div class="qd-label">Tipo</div>
           <div class="qd-value">{{ quote.display_client_kind }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">Nombre</div>
           <div class="qd-value">{{ quote.display_client_name|default:"—" }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">Cédula / documento</div>
           <div class="qd-value">{{ quote.display_client_document|default:"—" }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">Correo</div>
           <div class="qd-value">{{ quote.display_client_email|default:"—" }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">WhatsApp</div>
           <div class="qd-value">{{ quote.display_client_phone|default:"—" }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">Departamento</div>
           <div class="qd-value">{{ quote.display_client_departamento|default:"—" }}</div>
         </div>
-        <div class="col-md-6">
+        <div class="qd-client-field">
           <div class="qd-label">Ciudad</div>
           <div class="qd-value">{{ quote.display_client_city|default:"—" }}</div>
         </div>
         {% if quote.notes %}
-        <div class="col-12">
+        <div class="qd-client-field qd-client-notes">
           <div class="qd-label">Notas</div>
           <div class="qd-value fw-normal">{{ quote.notes|linebreaksbr }}</div>
         </div>
@@ -677,7 +842,7 @@
   {% if combo_booking %}
   <div class="qd-card mb-3" id="combo-event-section">
     <div class="qd-card-head d-flex align-items-center justify-content-between gap-2 flex-wrap">
-      <h5 class="mb-0"><i class="bi bi-calendar-event me-1"></i> Evento / combo agendado</h5>
+      <h5 class="mb-0"><i class="bi bi-calendar-event me-1"></i> Evento agendado</h5>
       {% if request.user.is_staff %}
       <a class="qd-btn qd-btn-soft"
          href="{% url 'store:inventory_combo_booking_edit' booking_id=combo_booking.id %}?next={{ request.path }}">
@@ -688,9 +853,12 @@
     <div class="qd-card-body">
       <div class="row g-3">
         <div class="col-md-6">
-          <div class="qd-label">Combo</div>
+          <div class="qd-label">Agenda</div>
           <div class="qd-value">
-            <a href="{% url 'store:inventory_combo_detail' combo_booking.combo_id %}">{{ combo_booking.combo.name }}</a>
+            <a href="{% url 'store:event_portfolio_agenda' %}">Portafolio de eventos</a>
+            {% if combo_booking.combo %}
+            <span class="text-muted small">· {{ combo_booking.combo.name }}</span>
+            {% endif %}
           </div>
         </div>
         <div class="col-md-3">
@@ -714,18 +882,15 @@
       </div>
     </div>
   </div>
-  {% elif request.user.is_staff %}
+  {% elif request.user.is_staff and can_edit_quote %}
   <div class="qd-card mb-3" id="combo-event-section">
-    <div class="qd-card-head d-flex align-items-center justify-content-between gap-2 flex-wrap">
-      <h5 class="mb-0"><i class="bi bi-calendar-plus me-1"></i> Agenda del evento</h5>
-      <a class="qd-btn qd-btn-soft" href="{% url 'store:quotation_schedule' quotation_id=quote.id %}">
-        <i class="bi bi-calendar-plus"></i> Agendar
-      </a>
+    <div class="qd-card-head">
+      <h5 class="mb-0"><i class="bi bi-calendar3 me-1"></i> Agenda del evento</h5>
     </div>
     <div class="qd-card-body">
       <p class="mb-0 text-muted small">
-        Esta cotización aún no está en el calendario. Agenda fecha, hora y ubicación
-        sin generar otra cotización.
+        Aún no hay evento agendado. Activa
+        <strong>Agendar enseguida</strong> al modificar la cotización para fijar ubicación, fecha y hora.
       </p>
     </div>
   </div>
@@ -743,7 +908,7 @@
     </div>
     <div class="qd-card-body">
       {% if payment_records %}
-        <div class="table-responsive mb-3">
+        <div class="table-responsive mb-3 d-none d-md-block">
           <table class="table table-sm align-middle mb-0">
             <thead class="small text-muted">
               <tr>
@@ -754,6 +919,7 @@
                 <th class="text-end">Monto</th>
                 <th>Comprobante</th>
                 <th>Por</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -788,10 +954,80 @@
                 <td class="small text-muted">
                   {% if pay.created_by %}{{ pay.created_by.get_full_name|default:pay.created_by.username }}{% else %}—{% endif %}
                 </td>
+                <td class="text-end text-nowrap">
+                  {% if client_wa.has_phone %}
+                  <form method="post" action="{% url 'store:quotation_wa_payment_proof' quotation_id=quote.id %}" class="m-0 d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.path }}#payment-proof-section">
+                    <input type="hidden" name="payment_id" value="{{ pay.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-success" title="Enviar recibo MixLab de este pago">
+                      <i class="bi bi-whatsapp"></i> Recibo MixLab
+                    </button>
+                  </form>
+                  {% else %}
+                  <span class="small text-muted" title="Agrega WhatsApp al cliente">Sin WA</span>
+                  {% endif %}
+                </td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
+        </div>
+
+        <div class="qd-pay-list d-md-none">
+          {% for pay in payment_records %}
+          <article class="qd-pay-item">
+            <div class="qd-pay-item-top">
+              <div>
+                <div class="qd-pay-item-amount">{{ pay.amount|pesos_colombianos }}</div>
+                <div class="qd-pay-item-date">#{{ forloop.counter }} · {{ pay.created_at|date:"d/m/Y H:i" }}</div>
+              </div>
+              <div class="qd-pay-item-meta justify-content-end">
+                {% if pay.payment_type == 'parcial' %}
+                <span class="badge text-bg-warning">Parcial</span>
+                {% else %}
+                <span class="badge text-bg-success">Total</span>
+                {% endif %}
+                {% if pay.method == 'efectivo' %}
+                <span class="badge text-bg-dark"><i class="bi bi-cash-coin"></i> Efectivo</span>
+                {% else %}
+                <span class="badge text-bg-light text-dark border">Transferencia</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="qd-pay-item-body">
+              {% if pay.proof %}
+              <a href="{{ pay.proof.url }}" target="_blank" rel="noopener noreferrer">
+                <img src="{{ pay.proof.url }}" alt="Comprobante" class="qd-pay-item-thumb">
+              </a>
+              {% endif %}
+              <div class="qd-pay-item-by">
+                {% if pay.created_by %}
+                Por {{ pay.created_by.get_full_name|default:pay.created_by.username }}
+                {% else %}
+                Por —
+                {% endif %}
+                {% if not pay.proof and pay.method == 'efectivo' %}
+                <div>Sin foto (efectivo)</div>
+                {% endif %}
+              </div>
+            </div>
+            <div class="qd-pay-item-actions">
+              {% if client_wa.has_phone %}
+              <form method="post" action="{% url 'store:quotation_wa_payment_proof' quotation_id=quote.id %}" class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}#payment-proof-section">
+                <input type="hidden" name="payment_id" value="{{ pay.id }}">
+                <button type="submit" class="qd-btn qd-btn-wa">
+                  <i class="bi bi-whatsapp"></i> Enviar recibo MixLab
+                </button>
+              </form>
+              {% else %}
+              <button type="button" class="qd-btn qd-btn-wa-disabled" disabled>Sin WhatsApp del cliente</button>
+              {% endif %}
+            </div>
+          </article>
+          {% endfor %}
         </div>
       {% elif quote.payment_proof %}
         <div class="mb-3">
@@ -821,14 +1057,32 @@
         </div>
       </div>
 
-      {% if quote.order_status != 'pago_recibido' and quote.order_status != 'enviado' and quote.order_status != 'recibido' %}
-      <button type="button" class="qd-btn qd-btn-dark" data-bs-toggle="modal" data-bs-target="#paymentProofModal">
-        <i class="bi bi-cloud-upload"></i>
-        {% if payment_records or quote.payment_proof %}Agregar otro pago{% else %}Registrar pago{% endif %}
-      </button>
-      {% else %}
-      <p class="qd-help mb-0 text-success"><i class="bi bi-check2-circle"></i> Cotización pagada por completo.</p>
-      {% endif %}
+      <div class="qd-pay-actions">
+        {% if quote.order_status != 'pago_recibido' and quote.order_status != 'enviado' and quote.order_status != 'recibido' %}
+        <button type="button" class="qd-btn qd-btn-dark" data-bs-toggle="modal" data-bs-target="#paymentProofModal">
+          <i class="bi bi-cloud-upload"></i>
+          {% if payment_records or quote.payment_proof %}Agregar otro pago{% else %}Registrar pago{% endif %}
+        </button>
+        {% else %}
+        <p class="qd-help mb-0 text-success"><i class="bi bi-check2-circle"></i> Cotización pagada por completo.</p>
+        {% endif %}
+
+        {% if has_payment_record %}
+          {% if client_wa.has_phone %}
+          <form method="post" action="{% url 'store:quotation_wa_payment_proof' quotation_id=quote.id %}" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}#payment-proof-section">
+            <button type="submit" class="qd-btn qd-btn-wa">
+              <i class="bi bi-whatsapp"></i> Enviar recibo MixLab
+            </button>
+          </form>
+          {% else %}
+          <button type="button" class="qd-btn qd-btn-wa-disabled" disabled title="Agrega teléfono o usuario de WhatsApp al cliente">
+            <i class="bi bi-whatsapp"></i> Enviar recibo MixLab
+          </button>
+          {% endif %}
+        {% endif %}
+      </div>
     </div>
   </div>
 
@@ -1081,7 +1335,7 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Ahora no</button>
         {% if client_wa.has_phone %}
-        <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0">
+        <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…" data-wa-close-modal="askSendWaModal">
           {% csrf_token %}
           <input type="hidden" name="next" value="{% url 'store:quotation_detail' quotation_id=quote.id %}">
           <button type="submit" class="btn btn-success">
@@ -1094,18 +1348,166 @@
   </div>
 </div>
 {% endif %}
+
+{% if ask_send_payment_receipt %}
+<div class="modal fade" id="askSendReceiptModal" tabindex="-1" aria-labelledby="askSendReceiptLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="askSendReceiptLabel">Comprobante MixLab</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {% if ask_payment %}
+        <p class="mb-2">
+          Se registró un pago de <strong>{{ ask_payment.amount|pesos_colombianos }}</strong>
+          ({{ ask_payment.get_method_display }}) en COT-{{ quote.id }}.
+        </p>
+        {% else %}
+        <p class="mb-2">Se registró un pago en COT-{{ quote.id }}.</p>
+        {% endif %}
+        {% if client_wa.has_phone %}
+        <p class="mb-0">
+          ¿Deseas enviar el <strong>comprobante de pago recibido</strong> (imagen MixLab)
+          al WhatsApp de {{ quote.display_client_name|default:"el cliente" }}
+          ({{ client_wa.phone }})?
+        </p>
+        {% else %}
+        <p class="mb-0 text-warning">
+          El cliente no tiene celular ni usuario de WhatsApp.
+          Agrégalo para poder enviarle el comprobante.
+        </p>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Ahora no</button>
+        {% if client_wa.has_phone %}
+        <form method="post" action="{% url 'store:quotation_wa_payment_proof' quotation_id=quote.id %}" class="m-0">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'store:quotation_detail' quotation_id=quote.id %}#payment-proof-section">
+          {% if ask_payment %}
+          <input type="hidden" name="payment_id" value="{{ ask_payment.id }}">
+          {% endif %}
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-whatsapp me-1"></i> Enviar comprobante
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+<div id="qd-wa-toast" class="qd-wa-toast" role="status" aria-live="polite" hidden>
+  <span class="qd-wa-toast-spin spinner-border spinner-border-sm" aria-hidden="true"></span>
+  <span class="qd-wa-toast-text">Enviando…</span>
+</div>
+<style>
+  .qd-wa-toast {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1090;
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    max-width: min(360px, calc(100vw - 2rem));
+    padding: .7rem .95rem;
+    border-radius: .75rem;
+    background: #0f172a;
+    color: #fff;
+    font-size: .84rem;
+    font-weight: 650;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .28);
+    pointer-events: none;
+  }
+  .qd-wa-toast[hidden] { display: none !important; }
+  .qd-wa-toast.is-ok { background: #166534; }
+  .qd-wa-toast.is-err { background: #991b1b; }
+  .qd-wa-toast.is-ok .qd-wa-toast-spin,
+  .qd-wa-toast.is-err .qd-wa-toast-spin { display: none; }
+</style>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script>
   document.addEventListener('DOMContentLoaded', function () {
-    var askWa = document.getElementById('askSendWaModal');
-    if (askWa && window.bootstrap) {
-      window.bootstrap.Modal.getOrCreateInstance(askWa).show();
+    function showAskModal(el) {
+      if (!el || !window.bootstrap) return;
+      window.bootstrap.Modal.getOrCreateInstance(el).show();
       if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+        var clean = window.location.pathname + (window.location.hash || '');
+        window.history.replaceState({}, '', clean);
       }
     }
+    showAskModal(document.getElementById('askSendWaModal'));
+    showAskModal(document.getElementById('askSendReceiptModal'));
+
+    (function bindWaBgSend() {
+      var toast = document.getElementById('qd-wa-toast');
+      var toastText = toast ? toast.querySelector('.qd-wa-toast-text') : null;
+      var hideTimer = null;
+      function showToast(msg, state) {
+        if (!toast || !toastText) return;
+        toastText.textContent = msg || 'Enviando…';
+        toast.classList.remove('is-ok', 'is-err');
+        if (state === 'ok') toast.classList.add('is-ok');
+        if (state === 'err') toast.classList.add('is-err');
+        toast.hidden = false;
+        clearTimeout(hideTimer);
+        if (state === 'ok' || state === 'err') {
+          hideTimer = setTimeout(function () { toast.hidden = true; }, 4200);
+        }
+      }
+      function csrfToken() {
+        var el = document.querySelector('[name=csrfmiddlewaretoken]');
+        return el ? el.value : '';
+      }
+      document.addEventListener('submit', function (e) {
+        var form = e.target.closest('form.js-wa-bg-send');
+        if (!form) return;
+        e.preventDefault();
+        var btn = form.querySelector('[type="submit"]');
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+        var label = form.getAttribute('data-wa-label') || 'Enviando por WhatsApp…';
+        showToast(label, 'loading');
+        var modalId = form.getAttribute('data-wa-close-modal');
+        if (modalId && window.bootstrap) {
+          var modalEl = document.getElementById(modalId);
+          if (modalEl) {
+            var inst = window.bootstrap.Modal.getInstance(modalEl);
+            if (inst) inst.hide();
+          }
+        }
+        var body = new URLSearchParams(new FormData(form));
+        fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'X-CSRFToken': csrfToken(),
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json',
+          },
+          body: body,
+        }).then(function (r) {
+          return r.json().then(function (payload) {
+            return { okHttp: r.ok, payload: payload || {} };
+          }).catch(function () {
+            return { okHttp: r.ok, payload: {} };
+          });
+        }).then(function (res) {
+          if (res.payload.ok) {
+            showToast(res.payload.message || 'Enviado por WhatsApp.', 'ok');
+          } else {
+            showToast(res.payload.error || 'No se pudo enviar por WhatsApp.', 'err');
+          }
+        }).catch(function () {
+          showToast('No se pudo enviar por WhatsApp. Intenta de nuevo.', 'err');
+        }).finally(function () {
+          if (btn) btn.disabled = false;
+        });
+      });
+    })();
     {% if lazy_load_extras %}
     fetch("{% url 'store:quotation_ajax_detail_extras' quotation_id=quote.id %}", {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -1145,7 +1547,7 @@
       });
     {% endif %}
 
-    if (window.location.hash === '#payment-proof-section') {
+    if (window.location.hash === '#payment-proof-section' && !document.getElementById('askSendReceiptModal')) {
       var modalEl = document.getElementById('paymentProofModal');
       if (modalEl && window.bootstrap) {
         window.bootstrap.Modal.getOrCreateInstance(modalEl).show();

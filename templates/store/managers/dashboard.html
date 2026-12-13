@@ -1,24 +1,19 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 {% load static %}
 
 {% block title %}8 Decisiones · {{ wheel.month_label }} · MixLab{% endblock %}
-{% block body_class %}mgr-body{% endblock %}
+{% block body_class %}ops-body mgr-body{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .mgr-body { background: #eef2f7; }
   .mgr-wrap { max-width: 1280px; margin: 0 auto; padding: 1rem .85rem 2.5rem; }
-  .mgr-nav-pills { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .85rem; }
-  .mgr-nav-pills a {
+  .ops-subnav { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: 1rem; }
+  .ops-subnav a {
     text-decoration: none; font-weight: 700; font-size: .78rem; padding: .35rem .7rem;
     border-radius: 999px; background: #fff; color: #0f172a; border: 1px solid #e2e8f0;
   }
-  .mgr-nav-pills a.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-  .mgr-top { margin-bottom: 1rem; }
-  .mgr-top h1 {
-    font-size: clamp(1.15rem, 2.4vw, 1.4rem); font-weight: 900; color: #0f172a; margin: 0 0 .2rem;
-  }
-  .mgr-top .sub { margin: 0; color: #64748b; font-size: .9rem; }
+  .ops-subnav a.active { background: #0f172a; color: #fff; border-color: #0f172a; }
   .mgr-layout { display: grid; gap: 1rem; grid-template-columns: 1fr; }
   @media (min-width: 1100px) {
     .mgr-layout { grid-template-columns: minmax(340px, 0.95fr) minmax(420px, 1.25fr); align-items: start; }
@@ -139,7 +134,7 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="mgr-wrap" id="mgr-root"
      data-year="{{ wheel.year }}"
      data-month="{{ wheel.month }}"
@@ -148,17 +143,19 @@
      data-undo-url="{% url 'store:managers_decision_undo' %}"
      data-csrf="{{ csrf_token }}">
 
-  <div class="mgr-nav-pills">
+  <nav class="ops-subnav" aria-label="Managers">
     <a class="active" href="{% url 'store:managers_dashboard' %}?year={{ wheel.year }}&month={{ wheel.month }}">Rueda mensual</a>
     <a href="{% url 'store:managers_activities' %}">Actividades</a>
     <a href="{% url 'store:managers_results' %}">Resultados</a>
     <a href="{% url 'store:managers_admin' %}">Administración</a>
-  </div>
+  </nav>
 
-  <div class="mgr-top">
-    <h1>8 DECISIONES CLAVE DE VENTA</h1>
-    <p class="sub">Completa tus acciones diarias de lunes a viernes · {{ profile.get_display_name }}</p>
-  </div>
+  <header class="ops-page-head">
+    <div>
+      <h1 class="ops-title">8 decisiones clave de venta</h1>
+      <p class="ops-subtitle">Completa tus acciones diarias de lunes a viernes · {{ profile.get_display_name }}</p>
+    </div>
+  </header>
 
   <div class="mgr-layout">
     <div class="mgr-card">
@@ -283,7 +280,7 @@
 <div class="toast-mgr" id="mgr-toast"></div>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script>
 (function () {

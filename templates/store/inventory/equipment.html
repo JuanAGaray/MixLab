@@ -1,0 +1,322 @@
+{% extends 'store/operations_base.html' %}
+{% load static store_tags %}
+
+{% block title %}Equipos individuales · MixLab{% endblock %}
+
+{% block ops_extra_css %}
+<style>
+.inv-section { margin-bottom: 1.5rem; }
+.inv-section-header {
+  display: flex; flex-wrap: wrap; align-items: flex-start;
+  justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem;
+}
+.inv-section-title {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem;
+  font-size: 1.05rem; font-weight: 700; color: #0f172a;
+}
+.inv-section-help { margin: 0; font-size: 0.84rem; color: #64748b; line-height: 1.4; max-width: 42rem; }
+.inv-section-badge {
+  font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem;
+  border-radius: 999px; background: #f3e8ff; color: #7c3aed;
+}
+.stat-bar {
+  display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: center;
+  padding: 0.75rem 0; border-bottom: 1px solid #dee2e6; margin-bottom: 1rem;
+}
+.stat-item { display: flex; align-items: baseline; gap: 0.5rem; }
+.stat-item .stat-value { font-size: 1.25rem; font-weight: 600; }
+.stat-item .stat-label { font-size: 0.8rem; color: #6c757d; }
+.money-bar {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem; margin-bottom: 1.25rem;
+}
+.money-card {
+  background: #fff; border: 1px solid #e9ecef; border-radius: 0.75rem;
+  padding: 0.85rem 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.money-card .money-label {
+  display: block; font-size: 0.75rem; color: #6c757d; margin-bottom: 0.2rem;
+  font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+}
+.money-card .money-value { font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
+.money-card .money-hint { font-size: 0.72rem; color: #94a3b8; margin-top: 0.2rem; }
+.money-card.is-profit .money-value { color: #15803d; }
+.money-card.is-cost .money-value { color: #b45309; }
+.money-card.is-margin .money-value { color: #7c3aed; }
+.money-card.is-commercial .money-value { color: #0369a1; }
+.inv-table td, .inv-table th { vertical-align: middle !important; }
+.inv-table tbody tr .row-actions {
+  display: flex; gap: 0.25rem; opacity: 0; pointer-events: none; transition: opacity .15s ease;
+}
+.inv-table tbody tr:hover .row-actions { opacity: 1; pointer-events: auto; }
+.inv-table .row-actions .btn { padding: 0.2rem 0.4rem; font-size: 0.8rem; }
+@media (max-width: 991.98px) { .money-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .money-bar { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block operations_content %}
+<div class="container my-5">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Operación</p>
+      <h1 class="ops-title">Equipos individuales</h1>
+      <p class="ops-subtitle">
+        Piezas sueltas de alquiler (máquinas, stands, etc.). No son paquetes de evento:
+        aquí gestionas stock, valor comercial y tarifas.
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:event_portfolio_agenda' %}" class="btn btn-sm btn-outline-success">
+        <i class="bi bi-calendar2-event"></i> Paquete de Eventos
+      </a>
+      <a href="{% url 'store:inventory_create' %}?tipo=rental" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus"></i> Nuevo equipo
+      </a>
+    </div>
+  </header>
+
+  <div class="stat-bar">
+    <div class="stat-item"><span class="stat-value">{{ rental_stats.total }}</span><span class="stat-label">Equipos</span></div>
+    <div class="stat-item"><span class="stat-value">{{ rental_stats.available }}</span><span class="stat-label">Disponibles</span></div>
+    <div class="stat-item"><span class="stat-value">{{ rental_stats.unavailable }}</span><span class="stat-label">No disponibles</span></div>
+    <div class="stat-item"><span class="stat-value">{{ rental_stats.units }}</span><span class="stat-label">Unidades (stock)</span></div>
+  </div>
+
+  <div class="money-bar">
+    <div class="money-card is-commercial">
+      <span class="money-label">Valor comercial total</span>
+      <div class="money-value">{{ rental_stats.commercial_value|pesos_colombianos }}</div>
+      <div class="money-hint">Valor comercial × unidades</div>
+    </div>
+    <div class="money-card is-cost">
+      <span class="money-label">Costo de adquisición</span>
+      <div class="money-value">{{ rental_stats.cost_value|pesos_colombianos }}</div>
+      <div class="money-hint">Costo de compra × unidades</div>
+    </div>
+    <div class="money-card is-profit">
+      <span class="money-label">Diferencia (activo)</span>
+      <div class="money-value">{{ rental_stats.difference|pesos_colombianos }}</div>
+      <div class="money-hint">Valor comercial − costo</div>
+    </div>
+    <div class="money-card is-margin">
+      <span class="money-label">Margen sobre costo</span>
+      <div class="money-value">{{ rental_stats.margin_pct|floatformat:1 }}%</div>
+      <div class="money-hint">Promedio {{ rental_stats.avg_margin_pct|floatformat:1 }}%</div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 inv-table">
+          <thead class="small text-muted">
+            <tr>
+              <th>Equipo</th>
+              <th>Categoría</th>
+              <th>Stock</th>
+              <th>Costo</th>
+              <th>Valor comercial</th>
+              <th>Tarifas</th>
+              <th>Estado</th>
+              <th style="width:1px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for product in rental_page_obj %}
+            <tr data-product-id="{{ product.id }}">
+              <td>
+                <div class="d-flex align-items-center">
+                  {% if product.image %}
+                  <img src="{{ product.image.url }}" alt="" class="rounded me-2" style="width:36px;height:36px;object-fit:cover;">
+                  {% else %}
+                  <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
+                    <i class="bi bi-tools text-muted" style="font-size:.7rem;"></i>
+                  </div>
+                  {% endif %}
+                  <div>
+                    <a href="{% url 'store:inventory_detail' product.id %}" class="text-decoration-none text-dark fw-medium">{{ product.name }}</a>
+                    {% if product.rental_brand or product.rental_model %}
+                    <br><small class="text-muted">{{ product.rental_brand }} {% if product.rental_model %}· {{ product.rental_model }}{% endif %}</small>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="small">{{ product.category.name }}</td>
+              <td class="small">{{ product.stock }}</td>
+              <td class="small">{{ product.purchase_cost|pesos_colombianos }}</td>
+              <td class="small">
+                {% if product.rental_commercial_value %}{{ product.rental_commercial_value|pesos_colombianos }}{% else %}<span class="text-warning">Sin valor</span>{% endif %}
+              </td>
+              <td class="small">
+                {% with tariffs=product.rental_prices.all %}
+                {% if tariffs %}
+                  {% for tariff in tariffs %}{% if forloop.counter <= 2 %}
+                  <div>{{ tariff.get_period_type_display }}: {{ tariff.price|pesos_colombianos }}</div>
+                  {% endif %}{% endfor %}
+                  {% if tariffs|length > 2 %}<small class="text-muted">+{{ tariffs|length|add:"-2" }} más</small>{% endif %}
+                {% else %}<span class="text-warning">Sin tarifas</span>{% endif %}
+                {% endwith %}
+              </td>
+              <td>
+                <form action="{% url 'store:inventory_toggle_available' product.id %}" method="get" class="d-inline">
+                  <input type="hidden" name="next" value="equipos">
+                  {% if request.GET.rental_page %}<input type="hidden" name="rental_page" value="{{ request.GET.rental_page }}">{% endif %}
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" {% if product.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
+                  </div>
+                </form>
+              </td>
+              <td class="text-end" style="min-width:100px;">
+                <div class="row-actions d-inline-flex">
+                  <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
+                  <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
+                  <a href="{% url 'store:inventory_duplicate' product.id %}" class="btn btn-light btn-sm" title="Duplicar"><i class="bi bi-copy"></i></a>
+                  <button type="button"
+                          class="btn btn-light btn-sm text-danger"
+                          title="Eliminar"
+                          data-bs-toggle="modal"
+                          data-bs-target="#invDeleteProductModal"
+                          data-delete-url="{% url 'store:inventory_delete' product.id %}"
+                          data-product-id="{{ product.id }}"
+                          data-product-name="{{ product.name }}">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="8" class="text-center text-muted py-4">
+                No hay equipos individuales. <a href="{% url 'store:inventory_create' %}?tipo=rental">Crear equipo</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if rental_page_obj.has_other_pages %}
+      <nav class="p-3 border-top">
+        <ul class="pagination pagination-sm mb-0 justify-content-center">
+          {% if rental_page_obj.has_previous %}
+          <li class="page-item"><a class="page-link" href="?rental_page={{ rental_page_obj.previous_page_number }}">Anterior</a></li>
+          {% endif %}
+          <li class="page-item disabled"><span class="page-link">{{ rental_page_obj.number }} / {{ rental_page_obj.paginator.num_pages }}</span></li>
+          {% if rental_page_obj.has_next %}
+          <li class="page-item"><a class="page-link" href="?rental_page={{ rental_page_obj.next_page_number }}">Siguiente</a></li>
+          {% endif %}
+        </ul>
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="invDeleteProductModal" tabindex="-1" aria-labelledby="invDeleteProductModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <form method="post" id="inv-delete-product-form" action="">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="equipos">
+        <input type="hidden" id="inv-delete-product-id" value="">
+        <div class="modal-header py-2">
+          <h5 class="modal-title fs-6" id="invDeleteProductModalLabel">Eliminar equipo</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-1 small">¿Eliminar <strong id="inv-delete-product-name">este equipo</strong>?</p>
+          <p class="text-muted small mb-0">Esta acción no se puede deshacer.</p>
+          <div id="inv-delete-product-error" class="text-danger small mt-2 d-none"></div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-danger" id="inv-delete-product-submit"><i class="bi bi-trash"></i> Eliminar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block ops_extra_js %}
+<script>
+(function() {
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+  const csrftoken = getCookie('csrftoken');
+  const deleteModal = document.getElementById('invDeleteProductModal');
+  const deleteForm = document.getElementById('inv-delete-product-form');
+  const deleteName = document.getElementById('inv-delete-product-name');
+  const deleteProductId = document.getElementById('inv-delete-product-id');
+  const deleteProductError = document.getElementById('inv-delete-product-error');
+  const deleteProductSubmit = document.getElementById('inv-delete-product-submit');
+  if (!deleteModal || !deleteForm) return;
+
+  deleteModal.addEventListener('show.bs.modal', function(ev) {
+    const btn = ev.relatedTarget;
+    if (!btn) return;
+    deleteForm.action = btn.getAttribute('data-delete-url') || '';
+    deleteProductId.value = btn.getAttribute('data-product-id') || '';
+    deleteName.textContent = btn.getAttribute('data-product-name') || 'este equipo';
+    if (deleteProductError) {
+      deleteProductError.classList.add('d-none');
+      deleteProductError.textContent = '';
+    }
+    if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+  });
+
+  deleteForm.addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    if (!deleteForm.action) return;
+    if (deleteProductSubmit) deleteProductSubmit.disabled = true;
+    if (deleteProductError) deleteProductError.classList.add('d-none');
+    fetch(deleteForm.action, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': csrftoken,
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      },
+      body: new FormData(deleteForm),
+    })
+    .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+    .then(function(res) {
+      if (!res.data || !res.data.success) {
+        if (deleteProductError) {
+          deleteProductError.textContent = (res.data && res.data.error) || 'No se pudo eliminar.';
+          deleteProductError.classList.remove('d-none');
+        }
+        if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+        return;
+      }
+      const pid = String(res.data.product_id || deleteProductId.value || '');
+      const row = document.querySelector('tr[data-product-id="' + pid + '"]');
+      if (row) row.remove();
+      if (window.bootstrap) {
+        const inst = bootstrap.Modal.getInstance(deleteModal) || bootstrap.Modal.getOrCreateInstance(deleteModal);
+        inst.hide();
+      }
+    })
+    .catch(function() {
+      if (deleteProductError) {
+        deleteProductError.textContent = 'Error de red al eliminar.';
+        deleteProductError.classList.remove('d-none');
+      }
+      if (deleteProductSubmit) deleteProductSubmit.disabled = false;
+    });
+  });
+})();
+</script>
+{% endblock %}

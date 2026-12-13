@@ -80,7 +80,7 @@
         {% if q.display_client_phone or q.client_phone %}
         <li><hr class="dropdown-divider"></li>
         <li>
-          <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=q.id %}">
+          <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=q.id %}" class="js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit" class="dropdown-item">
@@ -90,7 +90,7 @@
         </li>
         {% if section == 'pending' or section == 'partial' %}
         <li>
-          <form method="post" action="{% url 'store:quotation_wa_payment_reminder' quotation_id=q.id %}">
+          <form method="post" action="{% url 'store:quotation_wa_payment_reminder' quotation_id=q.id %}" class="js-wa-bg-send" data-wa-label="Enviando recordatorio por WhatsApp…">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit" class="dropdown-item">

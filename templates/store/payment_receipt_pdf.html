@@ -1,0 +1,243 @@
+{% load store_tags static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ document_number }} · Comprobante de pago</title>
+  <style>
+    @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      font-size: 11px;
+      line-height: 1.35;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+    }
+    .head {
+      width: 100%;
+      border-collapse: collapse;
+      border-bottom: 2.5px solid #0f172a;
+      margin-bottom: 14px;
+    }
+    .head td { border: none; vertical-align: middle; padding: 0 0 10px; }
+    .logo { width: 72px; height: auto; display: block; }
+    .brand-name {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 900;
+    }
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 9px;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .doc-right { text-align: right; }
+    .doc-kicker {
+      margin: 0;
+      font-size: 9px;
+      text-transform: uppercase;
+      color: #64748b;
+      font-weight: 800;
+    }
+    .doc-title {
+      margin: 2px 0 4px;
+      font-size: 18px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+    .chip {
+      display: inline-block;
+      background: #16a34a;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .chip-partial { background: #d97706; }
+    .banner {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 0 0 14px;
+    }
+    .banner.partial {
+      background: #fffbeb;
+      border-color: #fcd34d;
+    }
+    .banner strong { font-size: 13px; }
+    .banner p { margin: 3px 0 0; color: #334155; font-size: 10px; }
+    .grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 12px;
+    }
+    .grid td {
+      width: 50%;
+      vertical-align: top;
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      background: #fff;
+    }
+    .lbl {
+      display: block;
+      font-size: 8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .val {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .amount-box {
+      border: 2px solid #0f172a;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 0 0 14px;
+      background: #f8fafc;
+    }
+    .amount-box .lbl { margin-bottom: 4px; }
+    .amount-box .big {
+      font-size: 22px;
+      font-weight: 900;
+    }
+    .summary {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 14px;
+    }
+    .summary td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 7px 2px;
+      font-size: 10.5px;
+    }
+    .summary td:last-child { text-align: right; font-weight: 800; }
+    .summary tr.total td {
+      border-bottom: none;
+      border-top: 2px solid #0f172a;
+      padding-top: 9px;
+      font-size: 12px;
+    }
+    .note {
+      font-size: 9.5px;
+      color: #475569;
+      margin: 0 0 16px;
+      line-height: 1.4;
+    }
+    .foot {
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+      font-size: 8.5px;
+      color: #64748b;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <table class="head">
+    <tr>
+      <td style="width:72%;">
+        <img class="logo" src="{% static 'img/TotalLogo.png' %}" alt="MixLab" width="72">
+        <p class="brand-name">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</p>
+        <p class="brand-sub">
+          NIT {{ settings.company_nit|default:"—" }}
+          · {{ settings.address_city|default:"Cartagena" }}
+          {% if settings.contact_phone %} · {{ settings.contact_phone }}{% endif %}
+        </p>
+      </td>
+      <td class="doc-right" style="width:28%;">
+        <p class="doc-kicker">Comprobante interno</p>
+        <p class="doc-title">Pago recibido</p>
+        {% if is_full_payment %}
+        <span class="chip">Pago total</span>
+        {% else %}
+        <span class="chip chip-partial">Abono / parcial</span>
+        {% endif %}
+      </td>
+    </tr>
+  </table>
+
+  <div class="banner{% if not is_full_payment %} partial{% endif %}">
+    <strong>
+      {% if is_full_payment %}
+      Confirmamos la recepción del pago total.
+      {% else %}
+      Confirmamos la recepción de un abono.
+      {% endif %}
+    </strong>
+    <p>
+      Documento {{ document_number }} · Cotización COT-{{ quote.id }} ·
+      Emitido {{ issued_at|date:"d/m/Y H:i" }}
+    </p>
+  </div>
+
+  <table class="grid">
+    <tr>
+      <td>
+        <span class="lbl">Cliente</span>
+        <div class="val">{{ quote.display_client_name|default:"—" }}</div>
+      </td>
+      <td>
+        <span class="lbl">Documento / WhatsApp</span>
+        <div class="val">
+          {{ quote.display_client_document|default:"—" }}
+          · {{ quote.display_client_phone|default:"—" }}
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <span class="lbl">Medio de pago</span>
+        <div class="val">{{ method_label|default:"—" }}</div>
+      </td>
+      <td>
+        <span class="lbl">Fecha del pago</span>
+        <div class="val">{% if paid_at %}{{ paid_at|date:"d/m/Y H:i" }}{% else %}{{ issued_at|date:"d/m/Y H:i" }}{% endif %}</div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="amount-box">
+    <span class="lbl">Monto recibido en este comprobante</span>
+    <div class="big">{{ payment_amount|pesos_colombianos }}</div>
+    {% if amount_in_words %}
+    <div style="margin-top:4px;font-size:9.5px;color:#475569;font-weight:600;">{{ amount_in_words }}</div>
+    {% endif %}
+  </div>
+
+  <table class="summary">
+    <tr>
+      <td>Total cotización COT-{{ quote.id }}</td>
+      <td>{{ quote.total|pesos_colombianos }}</td>
+    </tr>
+    <tr>
+      <td>Total abonado acumulado</td>
+      <td>{{ amount_paid|pesos_colombianos }}</td>
+    </tr>
+    <tr class="total">
+      <td>Saldo pendiente</td>
+      <td>{{ remaining_balance|pesos_colombianos }}</td>
+    </tr>
+  </table>
+
+  <p class="note">
+    Este documento es un <strong>comprobante interno de MixLab</strong> que confirma la recepción del pago indicado.
+    No reemplaza la factura electrónica DIAN cuando aplique. Conserva este comprobante como soporte de tu abono o pago.
+  </p>
+
+  <div class="foot">
+    {{ settings.company_legal_name|default:"MIXLAB SAS" }}
+    · NIT {{ settings.company_nit|default:"—" }}
+    · {{ settings.address_city|default:"Cartagena" }}
+    {% if settings.contact_email %} · {{ settings.contact_email }}{% endif %}
+  </div>
+</body>
+</html>

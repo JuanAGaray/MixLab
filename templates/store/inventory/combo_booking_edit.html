@@ -1,24 +1,25 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Editar fecha del evento · MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4" style="max-width: 560px;">
-  <a href="{% if next_url %}{{ next_url }}{% elif quote %}{% url 'store:quotation_detail' quotation_id=quote.id %}{% else %}{% url 'store:inventory_combo_detail' combo.id %}{% endif %}"
-     class="text-decoration-none small text-muted">
-    <i class="bi bi-arrow-left"></i> Volver
-  </a>
-
-  <h1 class="h4 fw-bold mt-2 mb-1">Editar fecha del evento</h1>
-  <p class="text-muted small mb-3">
-    Corrige la fecha si te equivocaste al agendar.
-    {% if quote %} · COT-{{ quote.id }}{% endif %}
-  </p>
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Portafolio de eventos</p>
+      <h1 class="ops-title">Editar fecha del evento</h1>
+      <p class="ops-subtitle">Corrige la fecha o el estado del agendamiento.{% if quote %} · COT-{{ quote.id }}{% endif %}</p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% if next_url %}{{ next_url }}{% elif quote %}{% url 'store:quotation_detail' quotation_id=quote.id %}{% else %}{% url 'store:inventory_combo_detail' combo.id %}{% endif %}"
+         class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver</a>
+    </div>
+  </header>
 
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
-      <div class="small text-muted">Combo</div>
-      <div class="fw-semibold mb-2">{{ combo.name }}</div>
+      <div class="small text-muted">Agenda</div>
+      <div class="fw-semibold mb-2">Portafolio de eventos{% if combo.name %} · {{ combo.name }}{% endif %}</div>
       <div class="small text-muted">Cliente</div>
       <div class="fw-semibold">{{ booking.client_name|default:"—" }}</div>
       {% if booking.client_phone %}
@@ -75,7 +76,7 @@
   <div class="card border-danger-subtle border shadow-sm mt-3">
     <div class="card-body">
       <div class="fw-semibold text-danger mb-1">Eliminar este agendamiento</div>
-      <p class="small text-muted mb-2">Lo quita del calendario del combo. Puedes decidir si también cancelas la cotización.</p>
+      <p class="small text-muted mb-2">Lo quita de la agenda del Portafolio de eventos. Puedes decidir si también cancelas la cotización.</p>
       <a class="btn btn-outline-danger btn-sm"
          href="{% url 'store:inventory_combo_booking_delete' booking_id=booking.id %}?next={% if next_url %}{{ next_url|urlencode }}{% else %}{% url 'store:inventory_combo_detail' combo.id %}{% endif %}">
         <i class="bi bi-trash"></i> Eliminar agendado

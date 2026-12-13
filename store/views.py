@@ -23,7 +23,7 @@ from django.core.paginator import Paginator
 from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from .models import (
     Product, Category, Cart, CartItem, Order, OrderItem,
@@ -97,6 +97,174 @@ def _fully_paid_statuses():
         'recibido',
         'modificado_y_enviado',
     }
+
+
+# Combo operativo único: agenda del Portafolio de eventos (hoy combo #1).
+EVENT_PORTFOLIO_COMBO_ID = 1
+
+
+def get_event_portfolio_combo():
+    """Devuelve el RentalCombo que concentra la agenda del portafolio de eventos."""
+    combo = RentalCombo.objects.filter(pk=EVENT_PORTFOLIO_COMBO_ID).first()
+    if combo:
+        return combo
+    return (
+        RentalCombo.objects.filter(for_events=True, available=True).order_by('id').first()
+        or RentalCombo.objects.order_by('id').first()
+    )
+
+
+def _parse_quote_schedule_fields(post) -> dict:
+    """Lee fecha/hora/ubicación desde el builder de cotización. Lanza ValidationError."""
+    from datetime import datetime as _dt
+
+    event_date_raw = (post.get('event_date') or '').strip()
+    if not event_date_raw:
+        raise ValidationError('Para agendar debes indicar la fecha del evento.')
+    try:
+        event_date = _dt.strptime(event_date_raw, '%Y-%m-%d').date()
+    except ValueError:
+        raise ValidationError('Fecha del evento inválida.')
+
+    event_time = None
+    event_time_raw = (post.get('event_time') or '').strip()
+    if event_time_raw:
+        try:
+            event_time = _dt.strptime(event_time_raw, '%H:%M').time()
+        except ValueError:
+            try:
+                event_time = _dt.strptime(event_time_raw, '%H:%M:%S').time()
+            except ValueError:
+                raise ValidationError('Hora de inicio inválida.')
+
+    location_text = (post.get('location_text') or '').strip()
+    if not location_text:
+        raise ValidationError('Para agendar debes indicar la ubicación del evento.')
+
+    maps_url = (post.get('maps_url') or '').strip()
+    schedule_notes = (post.get('schedule_notes') or '').strip()
+    return {
+        'event_date': event_date,
+        'event_time': event_time,
+        'location_text': location_text[:500],
+        'maps_url': maps_url[:500],
+        'notes': schedule_notes,
+    }
+
+
+def _sync_quotation_event_date_note(quote: Quotation, event_date, event_time=None) -> None:
+    date_txt = event_date.strftime('%d/%m/%Y')
+    if event_time:
+        date_txt = f'{date_txt} {event_time.strftime("%H:%M")}'
+    new_line = f'Fecha evento: {date_txt}'
+    notes_q = quote.notes or ''
+    if re.search(r'^Fecha evento:.*$', notes_q, flags=re.MULTILINE):
+        notes_q = re.sub(r'^Fecha evento:.*$', new_line, notes_q, count=1, flags=re.MULTILINE)
+    else:
+        notes_q = (notes_q.rstrip() + '\n' + new_line).strip() if notes_q.strip() else new_line
+    quote.notes = notes_q
+    quote.save(update_fields=['notes', 'updated_at'])
+
+
+def _create_or_update_quotation_booking(request, quote: Quotation, schedule: dict):
+    """Crea o actualiza ComboBooking del portafolio de eventos para la cotización."""
+    combo = get_event_portfolio_combo()
+    if not combo:
+        raise ValidationError('No hay Portafolio de eventos configurado para agendar.')
+
+    client_name = (
+        (getattr(quote, 'display_client_name', None) or quote.client_name or 'Cliente')
+    ).strip()[:200]
+    client_phone = (getattr(quote, 'display_client_phone', None) or quote.client_phone or '').strip()[:64]
+    client_email = (quote.client_email or '').strip()
+    client_document = (
+        getattr(quote, 'display_client_document', None) or quote.client_document or ''
+    ).strip()[:30]
+    client_departamento = (
+        getattr(quote, 'display_client_departamento', None) or quote.client_departamento or ''
+    ).strip()
+    client_city = (
+        getattr(quote, 'display_client_city', None) or quote.client_city or ''
+    ).strip()
+    if not client_departamento:
+        client_departamento = _combo_dept_from_city(client_city)
+    client_kind = (quote.client_kind or 'natural').strip() or 'natural'
+    if client_kind not in dict(ComboBooking.CLIENT_KIND_CHOICES):
+        client_kind = 'natural'
+
+    try:
+        booking = quote.combo_booking
+    except ComboBooking.DoesNotExist:
+        booking = None
+
+    created = False
+    if booking is None:
+        booking = ComboBooking(
+            combo=combo,
+            quotation=quote,
+            created_by=request.user if request.user.is_authenticated else None,
+            existing_client=quote.existing_client,
+            client_kind=client_kind,
+            client_name=client_name,
+            client_email=client_email,
+            client_phone=client_phone,
+            client_document=client_document,
+            client_departamento=client_departamento[:100],
+            client_city=client_city[:100],
+            event_date=schedule['event_date'],
+            event_time=schedule.get('event_time'),
+            location_text=schedule.get('location_text') or '',
+            maps_url=schedule.get('maps_url') or '',
+            package_price=Decimal(str(quote.total or 0)),
+            notes=schedule.get('notes') or '',
+            status='agendado',
+        )
+        booking.save()
+        created = True
+    else:
+        booking.event_date = schedule['event_date']
+        booking.event_time = schedule.get('event_time')
+        booking.location_text = schedule.get('location_text') or ''
+        booking.maps_url = schedule.get('maps_url') or ''
+        if schedule.get('notes') is not None:
+            booking.notes = schedule.get('notes') or booking.notes
+        booking.package_price = Decimal(str(quote.total or 0))
+        booking.client_name = client_name
+        booking.client_phone = client_phone
+        booking.client_email = client_email
+        booking.client_departamento = client_departamento[:100]
+        booking.client_city = client_city[:100]
+        booking.save()
+
+    _sync_quotation_event_date_note(quote, schedule['event_date'], schedule.get('event_time'))
+
+    # Copiar sabores de la cotización a notas del booking
+    flavor_match = re.search(
+        r'^Sabores granizado:\s*(.+)$', quote.notes or '', flags=re.MULTILINE,
+    )
+    if flavor_match:
+        flavor_line = 'Sabores granizado: ' + flavor_match.group(1).strip()
+        notes_b = booking.notes or ''
+        if re.search(r'^Sabores granizado:.*$', notes_b, flags=re.MULTILINE):
+            notes_b = re.sub(
+                r'^Sabores granizado:.*$', flavor_line, notes_b, count=1, flags=re.MULTILINE,
+            )
+        else:
+            notes_b = (
+                (notes_b.rstrip() + '\n' + flavor_line).strip() if notes_b.strip() else flavor_line
+            )
+        booking.notes = notes_b
+        booking.save(update_fields=['notes', 'updated_at'])
+
+    return booking, created
+
+
+def event_portfolio_agenda_url():
+    """URL de la agenda única del portafolio de eventos."""
+    combo = get_event_portfolio_combo()
+    if not combo:
+        return reverse('store:inventory_dashboard')
+    return reverse('store:inventory_combo_detail', kwargs={'combo_id': combo.id})
 
 
 def _close_quotation_on_full_payment(quote: Quotation) -> bool:
@@ -2254,129 +2422,229 @@ def staff_user_toggle_active(request, user_id):
 
 
 # Inventory views (staff only)
+def _inventory_sale_stats(qs):
+    total = qs.count()
+    available = qs.filter(available=True).count()
+    low_stock = qs.filter(stock__lt=5, stock__gt=0).count()
+    out_of_stock = qs.filter(stock=0).count()
+    sale_value = Decimal('0.00')
+    cost_value = Decimal('0.00')
+    margins = []
+    for p in qs.only('price', 'promotional_price', 'purchase_cost', 'stock'):
+        stock = int(p.stock or 0)
+        if stock <= 0:
+            continue
+        sell = Decimal(str(p.selling_price or 0))
+        cost = Decimal(str(p.purchase_cost or 0))
+        sale_value += sell * stock
+        cost_value += cost * stock
+        if cost > 0:
+            margins.append(((sell - cost) / cost) * Decimal('100'))
+    profit = sale_value - cost_value
+    margin_pct = (profit / cost_value * Decimal('100')) if cost_value > 0 else Decimal('0.00')
+    avg_margin = (sum(margins) / Decimal(len(margins))) if margins else Decimal('0.00')
+    return {
+        'total': total,
+        'available': available,
+        'low_stock': low_stock,
+        'out_of_stock': out_of_stock,
+        'sale_value': sale_value,
+        'cost_value': cost_value,
+        'profit': profit,
+        'margin_pct': margin_pct,
+        'avg_margin_pct': avg_margin,
+    }
+
+
+def _inventory_rental_stats(qs):
+    total = qs.count()
+    available = qs.filter(available=True).count()
+    unavailable = qs.filter(available=False).count()
+    units = qs.aggregate(s=Sum('stock'))['s'] or 0
+    commercial_value = Decimal('0.00')
+    cost_value = Decimal('0.00')
+    margins = []
+    for p in qs.only('rental_commercial_value', 'purchase_cost', 'stock'):
+        stock = int(p.stock or 0)
+        units_count = stock if stock > 0 else 1
+        commercial = Decimal(str(p.rental_commercial_value or 0))
+        cost = Decimal(str(p.purchase_cost or 0))
+        commercial_value += commercial * units_count
+        cost_value += cost * units_count
+        if cost > 0 and commercial > 0:
+            margins.append(((commercial - cost) / cost) * Decimal('100'))
+    difference = commercial_value - cost_value
+    margin_pct = (
+        (difference / cost_value * Decimal('100')) if cost_value > 0 else Decimal('0.00')
+    )
+    avg_margin = (sum(margins) / Decimal(len(margins))) if margins else Decimal('0.00')
+    return {
+        'total': total,
+        'available': available,
+        'unavailable': unavailable,
+        'units': units,
+        'commercial_value': commercial_value,
+        'cost_value': cost_value,
+        'difference': difference,
+        'margin_pct': margin_pct,
+        'avg_margin_pct': avg_margin,
+    }
+
+
 @staff_member_required
 def inventory_dashboard(request):
-    """Inventory dashboard — secciones Venta y Alquiler."""
-    # Cotizaciones ya aceptadas/pagadas que aún no restaron inventario
+    """Inventario de productos de venta (equipos y paquetes viven aparte en Operación)."""
     _ensure_stock_deducted_for_committed_quotations()
-
-    # Normalizar tipos legacy (insumo/desechable) a venta
     Product.objects.filter(product_type__in=('supply', 'disposable')).update(product_type='sale')
 
     sale_qs = Product.objects.exclude(product_type='rental')
     rental_qs = Product.objects.filter(product_type='rental')
+    combos_qs = RentalCombo.objects.all()
 
-    def _sale_stats(qs):
-        total = qs.count()
-        available = qs.filter(available=True).count()
-        low_stock = qs.filter(stock__lt=5, stock__gt=0).count()
-        out_of_stock = qs.filter(stock=0).count()
-        sale_value = Decimal('0.00')
-        cost_value = Decimal('0.00')
-        margins = []
-        for p in qs.only('price', 'promotional_price', 'purchase_cost', 'stock'):
-            stock = int(p.stock or 0)
-            if stock <= 0:
-                continue
-            sell = Decimal(str(p.selling_price or 0))
-            cost = Decimal(str(p.purchase_cost or 0))
-            sale_value += sell * stock
-            cost_value += cost * stock
-            if cost > 0:
-                margins.append(((sell - cost) / cost) * Decimal('100'))
-        profit = sale_value - cost_value
-        margin_pct = (profit / cost_value * Decimal('100')) if cost_value > 0 else Decimal('0.00')
-        avg_margin = (sum(margins) / Decimal(len(margins))) if margins else Decimal('0.00')
-        return {
-            'total': total,
-            'available': available,
-            'low_stock': low_stock,
-            'out_of_stock': out_of_stock,
-            'sale_value': sale_value,
-            'cost_value': cost_value,
-            'profit': profit,
-            'margin_pct': margin_pct,
-            'avg_margin_pct': avg_margin,
-        }
-
-    def _rental_stats(qs):
-        total = qs.count()
-        available = qs.filter(available=True).count()
-        unavailable = qs.filter(available=False).count()
-        units = qs.aggregate(s=Sum('stock'))['s'] or 0
-        commercial_value = Decimal('0.00')
-        cost_value = Decimal('0.00')
-        margins = []
-        for p in qs.only('rental_commercial_value', 'purchase_cost', 'stock'):
-            stock = int(p.stock or 0)
-            # Equipos: si stock es 0 pero existe el registro, contar 1 unidad de activo
-            units_count = stock if stock > 0 else 1
-            commercial = Decimal(str(p.rental_commercial_value or 0))
-            cost = Decimal(str(p.purchase_cost or 0))
-            commercial_value += commercial * units_count
-            cost_value += cost * units_count
-            if cost > 0 and commercial > 0:
-                margins.append(((commercial - cost) / cost) * Decimal('100'))
-        difference = commercial_value - cost_value
-        margin_pct = (
-            (difference / cost_value * Decimal('100')) if cost_value > 0 else Decimal('0.00')
-        )
-        avg_margin = (sum(margins) / Decimal(len(margins))) if margins else Decimal('0.00')
-        return {
-            'total': total,
-            'available': available,
-            'unavailable': unavailable,
-            'units': units,
-            'commercial_value': commercial_value,
-            'cost_value': cost_value,
-            'difference': difference,
-            'margin_pct': margin_pct,
-            'avg_margin_pct': avg_margin,
-        }
-
-    sale_stats = _sale_stats(sale_qs)
-    rental_stats = _rental_stats(rental_qs)
-
-    sale_products = sale_qs.select_related('category').order_by('-created_at')
-    rental_products = (
-        rental_qs.select_related('category')
-        .prefetch_related('rental_prices')
-        .order_by('-created_at')
-    )
-
-    sale_page_obj = Paginator(sale_products, 15).get_page(request.GET.get('sale_page'))
-    rental_page_obj = Paginator(rental_products, 15).get_page(request.GET.get('rental_page'))
-
-    combos_qs = RentalCombo.objects.prefetch_related('items').order_by('-created_at')
-    combo_page_obj = Paginator(combos_qs, 15).get_page(request.GET.get('combo_page'))
+    sale_stats = _inventory_sale_stats(sale_qs)
+    rental_stats = _inventory_rental_stats(rental_qs)
     combo_stats = {
         'total': combos_qs.count(),
         'available': combos_qs.filter(available=True).count(),
         'for_events': combos_qs.filter(for_events=True).count(),
     }
 
-    context = {
-        'sale_stats': sale_stats,
-        'rental_stats': rental_stats,
-        'sale_page_obj': sale_page_obj,
-        'rental_page_obj': rental_page_obj,
-        'combo_page_obj': combo_page_obj,
-        'combo_stats': combo_stats,
-    }
-    return render(request, 'store/inventory/dashboard.html', context)
+    sale_products = list(
+        sale_qs.select_related('category').order_by('category__name', 'name')
+    )
+    products_by_cat_id = {}
+    uncategorized = []
+    for product in sale_products:
+        if product.category_id:
+            products_by_cat_id.setdefault(product.category_id, []).append(product)
+        else:
+            uncategorized.append(product)
+
+    def _split_products(items):
+        active = [p for p in items if p.available]
+        inactive = [p for p in items if not p.available]
+        return active, inactive, items
+
+    sale_by_category = []
+    for cat in Category.objects.order_by('name'):
+        items = products_by_cat_id.get(cat.id, [])
+        active, inactive, all_items = _split_products(items)
+        sale_by_category.append({
+            'id': cat.id,
+            'name': cat.name,
+            'products': all_items,
+            'active_products': active,
+            'inactive_products': inactive,
+        })
+    if uncategorized:
+        active, inactive, all_items = _split_products(uncategorized)
+        sale_by_category.append({
+            'id': None,
+            'name': 'Sin categoría',
+            'products': all_items,
+            'active_products': active,
+            'inactive_products': inactive,
+        })
+
+    return render(
+        request,
+        'store/inventory/dashboard.html',
+        {
+            'sale_stats': sale_stats,
+            'rental_stats': rental_stats,
+            'combo_stats': combo_stats,
+            'sale_by_category': sale_by_category,
+            'sale_products_count': len(sale_products),
+            'inv_categories': Category.objects.order_by('name'),
+        },
+    )
+
+
+@staff_member_required
+def inventory_equipment(request):
+    """Equipos individuales de alquiler (piezas / stock)."""
+    Product.objects.filter(product_type__in=('supply', 'disposable')).update(product_type='sale')
+    rental_qs = Product.objects.filter(product_type='rental')
+    rental_stats = _inventory_rental_stats(rental_qs)
+    rental_page_obj = Paginator(
+        rental_qs.select_related('category').prefetch_related('rental_prices').order_by('-created_at'),
+        15,
+    ).get_page(request.GET.get('rental_page'))
+    return render(
+        request,
+        'store/inventory/equipment.html',
+        {
+            'rental_stats': rental_stats,
+            'rental_page_obj': rental_page_obj,
+        },
+    )
+
+
+@staff_member_required
+def inventory_packages(request):
+    """Compat: redirige a la agenda del Portafolio de eventos."""
+    return redirect(event_portfolio_agenda_url())
+
+
+@staff_member_required
+def event_portfolio_agenda(request):
+    """Agenda única: Portafolio de eventos (combo operativo)."""
+    combo = get_event_portfolio_combo()
+    if not combo:
+        messages.error(
+            request,
+            'No hay un combo operativo configurado para el Portafolio de eventos.',
+        )
+        return redirect('store:inventory_dashboard')
+    return redirect('store:inventory_combo_detail', combo_id=combo.id)
 
 
 @staff_member_required
 def inventory_list(request):
-    """List all products for inventory management"""
-    products = Product.objects.select_related('category').prefetch_related('rental_prices').order_by('-created_at')
-    
-    paginator = Paginator(products, 20)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
-    
+    """List all products for inventory management (cards por categoría)."""
+    products = list(
+        Product.objects.select_related('category')
+        .prefetch_related('rental_prices')
+        .order_by('category__name', 'name')
+    )
+    products_by_cat_id = {}
+    uncategorized = []
+    for product in products:
+        if product.category_id:
+            products_by_cat_id.setdefault(product.category_id, []).append(product)
+        else:
+            uncategorized.append(product)
+
+    def _split_products(items):
+        active = [p for p in items if p.available]
+        inactive = [p for p in items if not p.available]
+        return active, inactive, items
+
+    products_by_category = []
+    for cat in Category.objects.order_by('name'):
+        items = products_by_cat_id.get(cat.id, [])
+        active, inactive, all_items = _split_products(items)
+        products_by_category.append({
+            'id': cat.id,
+            'name': cat.name,
+            'products': all_items,
+            'active_products': active,
+            'inactive_products': inactive,
+        })
+    if uncategorized:
+        active, inactive, all_items = _split_products(uncategorized)
+        products_by_category.append({
+            'id': None,
+            'name': 'Sin categoría',
+            'products': all_items,
+            'active_products': active,
+            'inactive_products': inactive,
+        })
+
     context = {
-        'page_obj': page_obj,
+        'products_by_category': products_by_category,
+        'products_count': len(products),
+        'inv_categories': Category.objects.order_by('name'),
     }
     return render(request, 'store/inventory/product_list.html', context)
 
@@ -2433,9 +2701,15 @@ def inventory_create(request):
                 new_attr_index += 1
             
             messages.success(request, f'Producto {product.name} creado exitosamente')
+            if product.product_type == 'rental':
+                return redirect('store:inventory_equipment')
             return redirect('store:inventory_detail', product_id=product.id)
     else:
-        form = ProductForm()
+        initial = {}
+        tipo = (request.GET.get('tipo') or '').strip().lower()
+        if tipo in ('rental', 'alquiler', 'equipo'):
+            initial['product_type'] = 'rental'
+        form = ProductForm(initial=initial)
     
     context = {
         'form': form,
@@ -2708,19 +2982,59 @@ def inventory_edit(request, product_id):
 
 @staff_member_required
 def inventory_delete(request, product_id):
-    """Delete a product"""
+    """Eliminar producto (POST; AJAX o redirect)."""
+    from django.db.models.deletion import ProtectedError
+
     product = get_object_or_404(Product, id=product_id)
-    
-    if request.method == 'POST':
-        product_name = product.name
+    if request.method != 'POST':
+        return redirect('store:inventory_dashboard')
+
+    product_name = product.name
+    product_id_val = product.id
+    category_id = product.category_id
+    was_rental = product.product_type == 'rental'
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
+    def _redirect_after():
+        next_to = (request.POST.get('next') or '').strip().lower()
+        if next_to in ('equipos', 'equipment') or was_rental:
+            return redirect('store:inventory_equipment')
+        if next_to in ('list', 'products'):
+            return redirect('store:inventory_list')
+        return redirect('store:inventory_dashboard')
+
+    try:
         product.delete()
-        messages.success(request, f'Producto {product_name} eliminado exitosamente')
-        return redirect('store:inventory_list')
-    
-    context = {
-        'product': product,
-    }
-    return render(request, 'store/inventory/product_confirm_delete.html', context)
+    except ProtectedError:
+        quote_n = product.quotation_items.count()
+        if quote_n:
+            error = (
+                f'No se puede eliminar “{product_name}”: está en {quote_n} cotización'
+                f'{"es" if quote_n != 1 else ""}. Desactívalo o quítalo de las cotizaciones primero.'
+            )
+        else:
+            error = (
+                f'No se puede eliminar “{product_name}”: está en uso en otros registros '
+                f'(cotizaciones, pedidos, etc.). Desactívalo en su lugar.'
+            )
+        if wants_json:
+            return JsonResponse({'success': False, 'error': error}, status=400)
+        messages.error(request, error)
+        return _redirect_after()
+
+    if wants_json:
+        return JsonResponse({
+            'success': True,
+            'product_id': product_id_val,
+            'product_name': product_name,
+            'category_id': category_id,
+        })
+
+    messages.success(request, f'Producto {product_name} eliminado exitosamente')
+    return _redirect_after()
 
 
 @staff_member_required
@@ -2819,21 +3133,24 @@ def inventory_toggle_available(request, product_id):
         return JsonResponse({
             'success': True,
             'available': product.available,
+            'product_id': product.id,
+            'product_name': product.name,
         })
     
     messages.success(request, f'Disponibilidad de {product.name} actualizada')
     page = request.GET.get('page')
-    if request.GET.get('next') == 'dashboard':
-        url = reverse('store:inventory_dashboard')
-        params = []
-        sale_page = request.GET.get('sale_page')
+    next_target = (request.GET.get('next') or '').strip()
+    if next_target == 'equipos':
+        url = reverse('store:inventory_equipment')
         rental_page = request.GET.get('rental_page')
-        if sale_page and sale_page != '1':
-            params.append(f'sale_page={sale_page}')
         if rental_page and rental_page != '1':
-            params.append(f'rental_page={rental_page}')
-        if params:
-            url += '?' + '&'.join(params)
+            url += f'?rental_page={rental_page}'
+        return redirect(url)
+    if next_target == 'dashboard':
+        url = reverse('store:inventory_dashboard')
+        sale_page = request.GET.get('sale_page')
+        if sale_page and sale_page != '1':
+            url += f'?sale_page={sale_page}'
         return redirect(url)
 
     url = reverse('store:inventory_list')
@@ -3122,20 +3439,267 @@ def inventory_delete_attribute(request, product_id, attribute_id):
 # Categories
 @staff_member_required
 def inventory_create_category(request):
-    """Create a new category"""
-    if request.method == 'POST':
-        form = CategoryForm(request.POST, request.FILES)
-        if form.is_valid():
-            category = form.save()
-            messages.success(request, f'Categoría {category.name} creada exitosamente')
-            return JsonResponse({'success': True, 'category_id': category.id, 'category_name': category.name})
+    """Create a new category (AJAX modal)."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Método no permitido'}, status=405)
+
+    form = CategoryForm(request.POST, request.FILES)
+    if not form.is_valid():
+        return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+
+    category = form.save(commit=False)
+    base = slugify(category.name) or 'categoria'
+    slug = base
+    n = 2
+    while Category.objects.filter(slug=slug).exists():
+        slug = f'{base}-{n}'
+        n += 1
+    category.slug = slug
+    category.save()
+    return JsonResponse({
+        'success': True,
+        'category_id': category.id,
+        'category_name': category.name,
+    })
+
+
+@staff_member_required
+def inventory_delete_category(request, category_id):
+    """Eliminar categoría (solo superusuario; confirmación por modal / AJAX)."""
+    from django.db.models.deletion import ProtectedError
+
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+    if not request.user.is_superuser:
+        if wants_json:
+            return JsonResponse(
+                {'success': False, 'error': 'Solo el super administrador puede eliminar categorías.'},
+                status=403,
+            )
+        messages.error(request, 'Solo el super administrador puede eliminar categorías.')
+        return redirect('store:inventory_dashboard')
+
+    category = get_object_or_404(Category, id=category_id)
+    if request.method != 'POST':
+        return redirect('store:inventory_dashboard')
+
+    category_name = category.name
+    category_id_val = category.id
+    products_count = category.products.count()
+
+    def _redirect_after():
+        next_to = (request.POST.get('next') or '').strip().lower()
+        if next_to in ('list', 'products'):
+            return redirect('store:inventory_list')
+        return redirect('store:inventory_dashboard')
+
+    try:
+        category.delete()
+    except ProtectedError:
+        error = (
+            f'No se puede eliminar “{category_name}”: uno o más productos están en cotizaciones '
+            f'u otros registros. Desactiva esos productos o quítalos de las cotizaciones primero.'
+        )
+        if wants_json:
+            return JsonResponse({'success': False, 'error': error}, status=400)
+        messages.error(request, error)
+        return _redirect_after()
+
+    if wants_json:
+        return JsonResponse({
+            'success': True,
+            'category_id': category_id_val,
+            'category_name': category_name,
+            'products_count': products_count,
+        })
+
+    if products_count:
+        messages.success(
+            request,
+            f'Categoría “{category_name}” eliminada junto con {products_count} producto'
+            f'{"s" if products_count != 1 else ""}.',
+        )
     else:
-        form = CategoryForm()
-    
-    context = {
-        'form': form,
+        messages.success(request, f'Categoría “{category_name}” eliminada.')
+    return _redirect_after()
+
+
+@staff_member_required
+def inventory_quick_create_product(request):
+    """Crear producto de venta rápido desde modal (AJAX)."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Método no permitido'}, status=405)
+
+    name = (request.POST.get('name') or '').strip()
+    category_id = (request.POST.get('category') or '').strip()
+    if not name:
+        return JsonResponse({'success': False, 'error': 'El nombre es obligatorio.'}, status=400)
+    if not category_id.isdigit():
+        return JsonResponse({'success': False, 'error': 'Selecciona una categoría.'}, status=400)
+
+    category = Category.objects.filter(id=int(category_id)).first()
+    if not category:
+        return JsonResponse({'success': False, 'error': 'Categoría no encontrada.'}, status=400)
+
+    def _money(raw, default='0'):
+        text = (raw or '').strip().replace(',', '.')
+        if not text:
+            text = default
+        try:
+            return Decimal(text)
+        except Exception:
+            return None
+
+    purchase_cost = _money(request.POST.get('purchase_cost'), '0')
+    price = _money(request.POST.get('price'), '')
+    if purchase_cost is None:
+        return JsonResponse({'success': False, 'error': 'Costo de compra inválido.'}, status=400)
+    if price is None or price < Decimal('0.01'):
+        return JsonResponse({'success': False, 'error': 'El precio de venta es obligatorio.'}, status=400)
+
+    stock_raw = (request.POST.get('stock') or '0').strip()
+    try:
+        stock = max(0, int(stock_raw))
+    except (TypeError, ValueError):
+        return JsonResponse({'success': False, 'error': 'Stock inválido.'}, status=400)
+
+    product = Product(
+        name=name,
+        description=name,
+        category=category,
+        product_type='sale',
+        purchase_cost=purchase_cost,
+        price=price,
+        stock=stock,
+        available=request.POST.get('available') == 'on',
+    )
+    image = request.FILES.get('image')
+    if image:
+        product.image = image
+    try:
+        product.save()
+    except Exception as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=400)
+
+    return JsonResponse({
+        'success': True,
+        'product_id': product.id,
+        'product_name': product.name,
+        'category_id': category.id,
+        'category_name': category.name,
+    })
+
+
+def _inventory_product_card_payload(product):
+    from store.templatetags.store_tags import pesos_colombianos
+
+    if product.is_rental:
+        tariff = product.rental_prices.filter(is_active=True).order_by('order', 'id').first()
+        sale_display = pesos_colombianos(tariff.price) if tariff else 'Sin tarifas'
+        cost_display = '—'
+    elif product.has_discount:
+        sale_display = pesos_colombianos(product.promotional_price)
+        cost_display = pesos_colombianos(product.purchase_cost)
+    else:
+        sale_display = pesos_colombianos(product.price)
+        cost_display = pesos_colombianos(product.purchase_cost)
+
+    return {
+        'id': product.id,
+        'name': product.name,
+        'stock': product.stock,
+        'available': product.available,
+        'is_rental': product.is_rental,
+        'product_type_display': product.get_product_type_display(),
+        'category_id': product.category_id,
+        'category_name': product.category.name if product.category_id else '',
+        'purchase_cost': str(product.purchase_cost or '0'),
+        'price': str(product.price or '0'),
+        'purchase_cost_display': cost_display,
+        'price_display': sale_display,
+        'image_url': product.image.url if product.image else '',
+        'detail_url': reverse('store:inventory_detail', args=[product.id]),
+        'edit_url': reverse('store:inventory_edit', args=[product.id]),
+        'quick_edit_url': reverse('store:inventory_quick_edit_product', args=[product.id]),
+        'delete_url': reverse('store:inventory_delete', args=[product.id]),
+        'toggle_url': reverse('store:inventory_toggle_available', args=[product.id]),
+        'duplicate_url': reverse('store:inventory_duplicate', args=[product.id]),
     }
-    return render(request, 'store/inventory/create_category_modal.html', context)
+
+
+@staff_member_required
+def inventory_quick_edit_product(request, product_id):
+    """Editar producto rápido desde modal (AJAX GET/POST)."""
+    product = get_object_or_404(
+        Product.objects.select_related('category').prefetch_related('rental_prices'),
+        id=product_id,
+    )
+
+    if request.method == 'GET':
+        return JsonResponse({
+            'success': True,
+            'product': _inventory_product_card_payload(product),
+        })
+
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Método no permitido'}, status=405)
+
+    name = (request.POST.get('name') or '').strip()
+    if not name:
+        return JsonResponse({'success': False, 'error': 'El nombre es obligatorio.'}, status=400)
+
+    category_id = (request.POST.get('category') or '').strip()
+    if category_id.isdigit():
+        category = Category.objects.filter(id=int(category_id)).first()
+        if not category:
+            return JsonResponse({'success': False, 'error': 'Categoría no encontrada.'}, status=400)
+        product.category = category
+
+    def _money(raw, default='0'):
+        text = (raw or '').strip().replace(',', '.')
+        if not text:
+            text = default
+        try:
+            return Decimal(text)
+        except Exception:
+            return None
+
+    stock_raw = (request.POST.get('stock') or '0').strip()
+    try:
+        stock = max(0, int(stock_raw))
+    except (TypeError, ValueError):
+        return JsonResponse({'success': False, 'error': 'Stock inválido.'}, status=400)
+
+    product.name = name
+    product.stock = stock
+    product.available = request.POST.get('available') == 'on'
+
+    if not product.is_rental:
+        purchase_cost = _money(request.POST.get('purchase_cost'), '0')
+        price = _money(request.POST.get('price'), '')
+        if purchase_cost is None:
+            return JsonResponse({'success': False, 'error': 'Costo de compra inválido.'}, status=400)
+        if price is None or price < Decimal('0.01'):
+            return JsonResponse({'success': False, 'error': 'El precio de venta es obligatorio.'}, status=400)
+        product.purchase_cost = purchase_cost
+        product.price = price
+
+    image = request.FILES.get('image')
+    if image:
+        product.image = image
+
+    try:
+        product.save()
+    except Exception as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=400)
+
+    product = Product.objects.select_related('category').prefetch_related('rental_prices').get(id=product.id)
+    return JsonResponse({
+        'success': True,
+        'product': _inventory_product_card_payload(product),
+    })
 
 
 def _unique_combo_slug(name: str, exclude_id=None) -> str:
@@ -3538,15 +4102,74 @@ def _mark_unconfirmed(booking):
     return booking
 
 
+def _machine_tank_count(name) -> int:
+    """'Maquina Granizadora de 3 Tanques' → 3."""
+    match = re.search(r'(\d+)\s*tanques?', (name or ''), re.IGNORECASE)
+    if not match:
+        return 0
+    try:
+        return max(0, int(match.group(1)))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _machine_short_name(name):
     """'Maquina Granizadora de 3 Tanques' → '3 tanques'."""
-    import re
     text = (name or '').strip()
-    match = re.search(r'(\d+)\s*tanques?', text, re.IGNORECASE)
-    if match:
-        count = int(match.group(1))
+    count = _machine_tank_count(text)
+    if count:
         return '1 tanque' if count == 1 else f'{count} tanques'
     return text[:32] or 'Máquina'
+
+
+def _portfolio_base_flavor_products():
+    """Bases de granizado (sabores) disponibles para cotizar/agendar."""
+    return list(
+        Product.objects.filter(available=True, category__name__icontains='base de granizado')
+        .select_related('category')
+        .order_by('category__name', 'name')
+    )
+
+
+def _portfolio_base_flavor_groups():
+    groups = []
+    current = None
+    bucket = None
+    for product in _portfolio_base_flavor_products():
+        name = product.category.name if product.category_id else 'Sabores'
+        if name != current:
+            bucket = {'name': name, 'products': []}
+            groups.append(bucket)
+            current = name
+        image_url = ''
+        try:
+            if product.image:
+                image_url = product.image.url
+        except Exception:
+            image_url = ''
+        bucket['products'].append({
+            'id': product.id,
+            'name': product.name,
+            'image_url': image_url,
+        })
+    return groups
+
+
+def _sync_quotation_flavor_notes(quote: Quotation, flavor_names: list) -> None:
+    """Escribe/actualiza la línea de sabores en notas de la cotización."""
+    names = [str(n).strip() for n in (flavor_names or []) if str(n).strip()]
+    if not names:
+        return
+    new_line = 'Sabores granizado: ' + ', '.join(names)
+    notes_q = quote.notes or ''
+    if re.search(r'^Sabores granizado:.*$', notes_q, flags=re.MULTILINE):
+        notes_q = re.sub(
+            r'^Sabores granizado:.*$', new_line, notes_q, count=1, flags=re.MULTILINE,
+        )
+    else:
+        notes_q = (notes_q.rstrip() + '\n' + new_line).strip() if notes_q.strip() else new_line
+    quote.notes = notes_q
+    quote.save(update_fields=['notes', 'updated_at'])
 
 
 def _granizado_machine_options():
@@ -3847,6 +4470,28 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
             'is_current': sib.id == booking.id,
         })
 
+    quotation_preview = None
+    if quote is not None:
+        quotation_preview = {
+            'id': quote.id,
+            'status': quote.get_quotation_status_display(),
+            'order_status': quote.get_order_status_display(),
+            'created_at': timezone.localtime(quote.created_at).strftime('%d/%m/%Y'),
+            'total': float(quote.total or 0),
+            'amount_paid': float(quote.amount_paid),
+            'remaining_balance': float(quote.remaining_balance),
+            'notes': quote.notes or '',
+            'items': [
+                {
+                    'name': item.display_name,
+                    'quantity': item.quantity,
+                    'unit_price': float(item.unit_price or 0),
+                    'subtotal': float(item.subtotal or 0),
+                }
+                for item in quote.items.all()
+            ],
+        }
+
     return {
         'ok': True,
         'id': booking.id,
@@ -3880,6 +4525,7 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
         'remaining_balance': float(pay['remaining_balance']),
         'quotation_id': quote.id if quote else None,
         'quotation_url': quote_url,
+        'quotation_preview': quotation_preview,
         'review_url': review_url,
         'review_submitted': review_submitted,
         'order_status': quote.get_order_status_display() if quote else '',
@@ -4302,8 +4948,19 @@ def inventory_combo_detail(request, combo_id):
     except (TypeError, ValueError):
         metrics_year = today.year
 
+    portfolio_combo = get_event_portfolio_combo()
+    is_event_portfolio = bool(portfolio_combo and portfolio_combo.id == combo.id)
+    portfolio_packages = []
+    if is_event_portfolio:
+        portfolio_packages = list(
+            PortfolioPackage.objects.filter(is_active=True)
+            .select_related('machine')
+            .order_by('sort_order', 'id')
+        )
     return render(request, 'store/inventory/combo_detail.html', {
         'combo': combo,
+        'is_event_portfolio': is_event_portfolio,
+        'portfolio_packages': portfolio_packages,
         'year': metrics_year,
         'combo_id': combo.id,
         'embedded': True,
@@ -4754,7 +5411,12 @@ def inventory_combo_booking_detail_ajax(request, booking_id):
     booking = get_object_or_404(
         ComboBooking.objects.select_related(
             'combo', 'quotation', 'quotation__service_review', 'existing_client', 'operator',
-        ).prefetch_related('quotation__payments', 'quotation__items', 'machines'),
+        ).prefetch_related(
+            'quotation__payments',
+            'quotation__items__product',
+            'quotation__items__rental_price',
+            'machines',
+        ),
         id=booking_id,
     )
     return JsonResponse(_combo_booking_detail_payload(booking))
@@ -5046,9 +5708,13 @@ def inventory_combo_booking_edit(request, booking_id):
             logger.exception('Error editando agenda de combo')
             messages.error(request, 'No se pudo guardar la fecha del evento.')
 
+    portfolio_combo = get_event_portfolio_combo()
     return render(request, 'store/inventory/combo_booking_edit.html', {
         'booking': booking,
         'combo': booking.combo,
+        'is_event_portfolio': bool(
+            portfolio_combo and booking.combo_id == portfolio_combo.id
+        ),
         'quote': booking.quotation,
         'next_url': next_url,
         'status_choices': ComboBooking.STATUS_CHOICES,
@@ -5075,9 +5741,11 @@ def inventory_combo_toggle_available(request, combo_id):
         request,
         f'Combo «{combo.name}» ahora {"disponible" if combo.available else "no disponible"}.',
     )
-    next_url = request.GET.get('next') or reverse('store:inventory_dashboard')
+    next_url = request.GET.get('next') or reverse('store:inventory_packages')
     if next_url == 'dashboard':
-        next_url = reverse('store:inventory_dashboard') + '#combos'
+        next_url = reverse('store:inventory_packages')
+    elif next_url == 'paquetes':
+        next_url = reverse('store:inventory_packages')
     return redirect(next_url)
 
 
@@ -5685,8 +6353,10 @@ def inventory_combo_schedule(request, combo_id):
             form_error = 'No se pudo agendar el combo. Revisa los datos e intenta de nuevo.'
             messages.error(request, form_error)
 
+    portfolio_combo = get_event_portfolio_combo()
     return render(request, 'store/inventory/combo_schedule.html', {
         'combo': combo,
+        'is_event_portfolio': bool(portfolio_combo and portfolio_combo.id == combo.id),
         'clients': clients,
         'inventory_products': inventory_products,
         'categories': categories,
@@ -5756,6 +6426,9 @@ def quotation(request):
                         'unit_price': price,
                         'subtotal': subtotal,
                         'line_image_urls': custom_urls,
+                        'flavor_names': custom.get('flavor_names') or [],
+                        'flavor_images': custom.get('flavor_images') or [],
+                        'flavors': custom.get('flavors') or [],
                     })
                     continue
 
@@ -5871,6 +6544,17 @@ def quotation(request):
                     messages.error(request, err)
                 valid_client = False
 
+        schedule_now = (request.POST.get('schedule_now') or '').strip().lower() in (
+            '1', 'on', 'true', 'yes',
+        )
+        schedule_data = None
+        if form.is_valid() and product_ids and valid_client and schedule_now:
+            try:
+                schedule_data = _parse_quote_schedule_fields(request.POST)
+            except ValidationError as e:
+                messages.error(request, str(getattr(e, 'message', e)))
+                valid_client = False
+
         if form.is_valid() and product_ids and valid_client:
             is_update = bool(editing_quote and _quotation_can_edit(editing_quote))
             if is_update and editing_quote.stock_deducted:
@@ -5981,8 +6665,69 @@ def quotation(request):
             quotation_obj.total = running_total
             quotation_obj.save(update_fields=['total', 'updated_at'])
 
+            # Sabores elegidos en paquetes del portafolio → notas
+            collected_flavors = []
+            for _lk, _entry in session_quote.items():
+                if not _is_custom_quote_key(_lk):
+                    continue
+                custom_flavors = _normalize_custom_quote_entry(_entry).get('flavor_names') or []
+                for fname in custom_flavors:
+                    if fname not in collected_flavors:
+                        collected_flavors.append(fname)
+            if collected_flavors:
+                _sync_quotation_flavor_notes(quotation_obj, collected_flavors)
+
             if is_update and quotation_obj.order_status in _stock_commit_statuses():
                 _deduct_stock_for_quotation(quotation_obj)
+
+            scheduled_ok = False
+            if schedule_data is not None:
+                try:
+                    booking, created_booking = _create_or_update_quotation_booking(
+                        request, quotation_obj, schedule_data,
+                    )
+                    scheduled_ok = True
+                    when = schedule_data['event_date'].strftime('%d/%m/%Y')
+                    if schedule_data.get('event_time'):
+                        when = f"{when} {schedule_data['event_time'].strftime('%H:%M')}"
+                    messages.success(
+                        request,
+                        ('Evento agendado' if created_booking else 'Agenda actualizada')
+                        + f' el {when} en el Portafolio de eventos.',
+                    )
+                    try:
+                        wa_ok = bool(
+                            _notify_wa_combo_booking(
+                                booking,
+                                request=request,
+                                event='nuevo' if created_booking else 'actualizado',
+                            )
+                        )
+                        if not wa_ok:
+                            messages.warning(
+                                request,
+                                'La cotización quedó lista, pero no se pudo notificar la agenda a WhatsApp.',
+                            )
+                    except Exception:
+                        logger.exception(
+                            'Error notificando WA al agendar desde builder COT-%s',
+                            quotation_obj.id,
+                        )
+                        messages.warning(
+                            request,
+                            'La cotización quedó lista, pero no se pudo notificar la agenda a WhatsApp.',
+                        )
+                except ValidationError as e:
+                    messages.warning(
+                        request,
+                        f'Cotización guardada, pero no se pudo agendar: {getattr(e, "message", e)}',
+                    )
+                except Exception:
+                    logger.exception('Error agendando desde builder COT-%s', quotation_obj.id)
+                    messages.warning(
+                        request,
+                        'Cotización guardada, pero no se pudo agendar el evento. Revisa el checklist de agenda e intenta de nuevo.',
+                    )
 
             # Limpiar sesión de cotización / edición
             _clear_quotation_edit_session(request)
@@ -5995,7 +6740,11 @@ def quotation(request):
                 source=f'Staff · {(request.user.get_full_name() or request.user.username) if request.user.is_authenticated else "Manager"}',
                 request=request,
             )
-            messages.success(request, f'Cotización #{quotation_obj.id} generada exitosamente.')
+            messages.success(
+                request,
+                f'Cotización #{quotation_obj.id} generada'
+                + (' y agendada.' if scheduled_ok else ' exitosamente.'),
+            )
             return redirect(
                 reverse('store:quotation_detail', kwargs={'quotation_id': quotation_obj.id}) + '?enviar_wa=1'
             )
@@ -6134,6 +6883,62 @@ def quotation(request):
     categories = Category.objects.filter(products__available=True).distinct().order_by('name')
     
     clients = User.objects.filter(is_staff=False).order_by('first_name', 'last_name', 'username')
+
+    # Prefill agenda (checkbox) — POST fallido, booking existente o nota "Fecha evento"
+    schedule_defaults = {
+        'enabled': False,
+        'event_date': '',
+        'event_time': '',
+        'location_text': '',
+        'maps_url': '',
+        'notes': '',
+        'has_booking': False,
+    }
+    if request.method == 'POST':
+        schedule_defaults['enabled'] = (request.POST.get('schedule_now') or '').strip().lower() in (
+            '1', 'on', 'true', 'yes',
+        )
+        schedule_defaults['event_date'] = (request.POST.get('event_date') or '').strip()
+        schedule_defaults['event_time'] = (request.POST.get('event_time') or '').strip()
+        schedule_defaults['location_text'] = (request.POST.get('location_text') or '').strip()
+        schedule_defaults['maps_url'] = (request.POST.get('maps_url') or '').strip()
+        schedule_defaults['notes'] = (request.POST.get('schedule_notes') or '').strip()
+    elif editing_quote:
+        existing_booking = None
+        try:
+            existing_booking = editing_quote.combo_booking
+        except ComboBooking.DoesNotExist:
+            existing_booking = None
+        if existing_booking:
+            schedule_defaults['enabled'] = True
+            schedule_defaults['has_booking'] = True
+            schedule_defaults['event_date'] = (
+                existing_booking.event_date.isoformat() if existing_booking.event_date else ''
+            )
+            schedule_defaults['event_time'] = (
+                existing_booking.event_time.strftime('%H:%M') if existing_booking.event_time else ''
+            )
+            schedule_defaults['location_text'] = existing_booking.location_text or ''
+            schedule_defaults['maps_url'] = existing_booking.maps_url or ''
+            schedule_defaults['notes'] = existing_booking.notes or ''
+        else:
+            from datetime import datetime as _dt_sched
+            notes_src = editing_quote.notes or ''
+            m_sched = re.search(
+                r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?',
+                notes_src,
+                flags=re.IGNORECASE,
+            )
+            if m_sched:
+                try:
+                    schedule_defaults['event_date'] = _dt_sched.strptime(
+                        m_sched.group(1), '%d/%m/%Y'
+                    ).date().isoformat()
+                except ValueError:
+                    pass
+                if m_sched.group(2):
+                    schedule_defaults['event_time'] = m_sched.group(2)
+
     context = {
         'form': form,
         'quotation_items': quotation_items,
@@ -6145,28 +6950,33 @@ def quotation(request):
         'categories': categories,
         'clients': clients,
         'editing_quote': editing_quote,
+        'schedule_defaults': schedule_defaults,
+        'can_schedule_portfolio': bool(get_event_portfolio_combo()),
         'portfolio_packages': [
             {
                 'id': obj.id,
                 'title': obj.title,
                 'description': obj.description,
-                'price_label': obj.price_label,
-                'price': _parse_portfolio_price(obj.price_label),
+                'machine_name': obj.machine.name if obj.machine_id else '',
+                'tank_count': _machine_tank_count(obj.machine.name if obj.machine_id else ''),
+                'price_label': obj.price_label or _format_portfolio_price_label(obj.price_total),
+                'price': _portfolio_unit_price(obj),
                 'image_url': obj.image.url if obj.image else '',
             }
-            for obj in PortfolioPackage.objects.filter(is_active=True)
+            for obj in PortfolioPackage.objects.filter(is_active=True).select_related('machine')
         ],
         'portfolio_addons': [
             {
                 'id': obj.id,
                 'title': obj.title,
                 'description': obj.description,
-                'price_label': obj.price_label,
-                'price': _parse_portfolio_price(obj.price_label),
+                'price_label': obj.price_label or _format_portfolio_price_label(obj.price_total),
+                'price': _portfolio_unit_price(obj),
                 'image_url': obj.image.url if obj.image else '',
             }
             for obj in PortfolioAddon.objects.filter(is_active=True)
         ],
+        'portfolio_flavor_groups': _portfolio_base_flavor_groups(),
     }
     return render(request, 'store/quotation.html', context)
 
@@ -6419,19 +7229,31 @@ def quotation_wa_share(request, quotation_id):
     next_url = request.POST.get('next') or request.GET.get('next') or reverse(
         'store:quotation_detail', kwargs={'quotation_id': q.id}
     )
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
 
     if request.method != 'POST':
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': 'Método no permitido'}, status=405)
         return redirect(next_url)
 
     phone = _wa_normalize_phone(q.display_client_phone or q.client_phone or '')
     if not phone:
-        messages.error(request, 'Esta cotización no tiene un celular o usuario de WhatsApp válido.')
+        err = 'Esta cotización no tiene un celular o usuario de WhatsApp válido.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=400)
+        messages.error(request, err)
         return redirect(next_url)
 
     message = _quotation_wa_share_message(q, request=request)
     pdf_bytes, pdf_err = _build_quotation_pdf_bytes(q, iva_mode='with_iva', doc_type='cotizacion')
     if not pdf_bytes:
-        messages.error(request, pdf_err or 'No se pudo generar el PDF de la cotización.')
+        err = pdf_err or 'No se pudo generar el PDF de la cotización.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=400)
+        messages.error(request, err)
         return redirect(next_url)
     ok = _notify_whatsapp_n8n(
         message=message,
@@ -6441,12 +7263,15 @@ def quotation_wa_share(request, quotation_id):
         pdf_filename=f'COT-{q.id}.pdf',
     )
     if ok:
-        messages.success(request, f'Cotización COT-{q.id} enviada por WhatsApp a {phone}.')
+        msg = f'Cotización COT-{q.id} enviada por WhatsApp a {phone}.'
+        if wants_json:
+            return JsonResponse({'ok': True, 'message': msg, 'phone': phone})
+        messages.success(request, msg)
     else:
-        messages.error(
-            request,
-            'No se pudo enviar por WhatsApp. Revisa que n8n esté activo y el webhook configurado.',
-        )
+        err = 'No se pudo enviar por WhatsApp. Revisa que n8n esté activo y el webhook configurado.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=502)
+        messages.error(request, err)
     return redirect(next_url)
 
 
@@ -6457,13 +7282,474 @@ def quotation_wa_payment_reminder(request, quotation_id):
     next_url = request.POST.get('next') or request.GET.get('next') or reverse(
         'store:quotation_detail', kwargs={'quotation_id': q.id}
     )
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
 
     if request.method != 'POST':
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': 'Método no permitido'}, status=405)
         return redirect(next_url)
 
     urls = _quotation_client_wa_urls(q, request=request)
     if urls['is_fully_paid']:
-        messages.info(request, 'Esta cotización ya está pagada; no hace falta recordatorio.')
+        msg = 'Esta cotización ya está pagada; no hace falta recordatorio.'
+        if wants_json:
+            return JsonResponse({'ok': True, 'message': msg, 'skipped': True})
+        messages.info(request, msg)
+        return redirect(next_url)
+
+    phone = _wa_normalize_phone(q.display_client_phone or q.client_phone or '')
+    if not phone:
+        err = 'Esta cotización no tiene un celular o usuario de WhatsApp válido.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=400)
+        messages.error(request, err)
+        return redirect(next_url)
+
+    message = _quotation_wa_payment_reminder_message(q, request=request)
+    ok = _notify_whatsapp_n8n(message=message, phone=phone, request=request)
+    if ok:
+        msg = f'Recordatorio de pago COT-{q.id} enviado por WhatsApp a {phone}.'
+        if wants_json:
+            return JsonResponse({'ok': True, 'message': msg, 'phone': phone})
+        messages.success(request, msg)
+    else:
+        err = 'No se pudo enviar el recordatorio. Revisa que n8n esté activo y el webhook configurado.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=502)
+        messages.error(request, err)
+    return redirect(next_url)
+
+
+def _receipt_money(amount) -> str:
+    """Formato $1.234.567 para comprobante imagen."""
+    try:
+        value = Decimal(str(amount or 0))
+        formatted = f'{value:,.0f}'.replace(',', '.')
+        return f'${formatted}'
+    except Exception:
+        return f'${amount}'
+
+
+def _receipt_pct(part, whole) -> float:
+    try:
+        total = Decimal(str(whole or 0))
+        paid = Decimal(str(part or 0))
+        if total <= 0:
+            return 100.0 if paid > 0 else 0.0
+        pct = float((paid / total) * Decimal('100'))
+        return max(0.0, min(100.0, pct))
+    except Exception:
+        return 0.0
+
+
+def _receipt_load_font(size: int, bold: bool = False):
+    from PIL import ImageFont
+
+    names = (
+        ['segoeuib.ttf', 'arialbd.ttf', 'Arial Bold.ttf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf']
+        if bold
+        else ['segoeui.ttf', 'arial.ttf', 'Arial.ttf', 'DejaVuSans.ttf', 'LiberationSans-Regular.ttf']
+    )
+    search_dirs = [
+        os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts'),
+        '/usr/share/fonts/truetype/dejavu',
+        '/usr/share/fonts/truetype/liberation',
+        '/usr/share/fonts/truetype/msttcorefonts',
+        '/System/Library/Fonts/Supplemental',
+    ]
+    for folder in search_dirs:
+        if not folder or not os.path.isdir(folder):
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                try:
+                    return ImageFont.truetype(path, size=size)
+                except Exception:
+                    continue
+    return ImageFont.load_default()
+
+
+def _receipt_wrap_text(draw, text: str, font, max_width: int) -> list[str]:
+    words = (text or '').split()
+    if not words:
+        return ['']
+    lines = []
+    current = words[0]
+    for word in words[1:]:
+        trial = f'{current} {word}'
+        if draw.textlength(trial, font=font) <= max_width:
+            current = trial
+        else:
+            lines.append(current)
+            current = word
+    lines.append(current)
+    return lines
+
+
+def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
+    """Genera imagen PNG MixLab (pieza gráfica WhatsApp) de pago recibido."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageDraw
+        from django.contrib.staticfiles import finders
+        from .numero_letras import numero_a_letras_pesos
+    except ImportError:
+        return None, None, 'Pillow no está instalado'
+
+    quote.sync_client_snapshot_from_profile(save=True)
+    settings_obj = SiteSettings.load()
+    issued_at = timezone.now()
+
+    if payment is None:
+        payment = quote.payments.order_by('-created_at', '-id').first()
+
+    if payment is not None:
+        payment_amount = Decimal(str(payment.amount or 0))
+        method_label = payment.get_method_display()
+        paid_at = payment.created_at
+        is_full_payment = (getattr(payment, 'payment_type', '') == 'total') or (
+            quote.remaining_balance <= 0
+        )
+        receipt_suffix = str(payment.id)
+    else:
+        payment_amount = Decimal(str(quote.amount_paid or quote.partial_payment_amount or quote.total or 0))
+        method_label = 'Pago registrado'
+        paid_at = quote.updated_at
+        is_full_payment = quote.remaining_balance <= 0 or quote.order_status in _fully_paid_statuses()
+        receipt_suffix = 'LEG'
+
+    if payment_amount <= 0:
+        return None, None, 'No hay un monto de pago para generar el comprobante MixLab.'
+
+    document_number = f'RCP-{quote.id}-{receipt_suffix}'
+    company = (getattr(settings_obj, 'company_legal_name', None) or 'MIXLAB SAS').strip()
+    nit = (getattr(settings_obj, 'company_nit', None) or '902031074-1').strip()
+    city = (getattr(settings_obj, 'address_city', None) or 'Cartagena').strip()
+    client_name = (quote.display_client_name or '—').strip()
+    client_phone = (quote.display_client_phone or '—').strip()
+    paid_label = paid_at.strftime('%d/%m/%Y %H:%M') if paid_at else issued_at.strftime('%d/%m/%Y %H:%M')
+    status_label = 'PAGO COMPLETO' if is_full_payment else 'ABONO PARCIAL'
+    words = numero_a_letras_pesos(payment_amount)
+
+    total_quote = Decimal(str(quote.total or 0))
+    amount_paid = Decimal(str(quote.amount_paid or 0))
+    remaining = Decimal(str(quote.remaining_balance or 0))
+    paid_pct = _receipt_pct(amount_paid, total_quote)
+    pending_pct = max(0.0, 100.0 - paid_pct)
+
+    payment_history = list(quote.payments.order_by('created_at', 'id'))
+    # Compacto: últimos 4 + mención si hay más
+    history_limit = 4
+    history_extra = max(0, len(payment_history) - history_limit)
+    history_rows = payment_history[-history_limit:] if payment_history else []
+
+    # Canvas WhatsApp — vertical premium
+    width, height = 1080, 1440
+    margin = 64
+    content_w = width - margin * 2
+
+    # Paleta MixLab fintech
+    navy = (7, 21, 38)          # azul oscuro marca
+    ink = (15, 23, 42)
+    muted = (100, 116, 139)
+    soft_muted = (148, 163, 184)
+    line = (226, 232, 240)
+    soft = (248, 250, 252)
+    soft_blue = (241, 245, 249)
+    gold = (196, 165, 116)      # amarillo/oro MixLab
+    gold_soft = (255, 248, 235)
+    gold_deep = (146, 112, 58)
+    green = (5, 150, 105)
+    green_soft = (236, 253, 245)
+    white = (255, 255, 255)
+
+    img = Image.new('RGB', (width, height), white)
+    draw = ImageDraw.Draw(img)
+
+    font_xs = _receipt_load_font(22)
+    font_sm = _receipt_load_font(26)
+    font_md = _receipt_load_font(30)
+    font_md_b = _receipt_load_font(30, bold=True)
+    font_lg = _receipt_load_font(34)
+    font_lg_b = _receipt_load_font(36, bold=True)
+    font_title = _receipt_load_font(52, bold=True)
+    font_amount = _receipt_load_font(78, bold=True)
+    font_badge = _receipt_load_font(24, bold=True)
+
+    # Barra superior oro + franja navy sutil
+    draw.rectangle([0, 0, width, 10], fill=gold)
+    draw.rectangle([0, 10, width, 14], fill=navy)
+
+    y = 44
+
+    # ── Encabezado: isotipo + marca (evita duplicar wordmark del TotalLogo) ──
+    logo_h = 0
+    logo_w = 0
+    used_wordmark = False
+    iso_path = finders.find('img/IsoLogo.png')
+    wordmark_path = finders.find('img/TotalLogo.png') or finders.find('img/LetterLogo.png')
+    logo_path = iso_path or wordmark_path
+    if logo_path and os.path.isfile(logo_path):
+        try:
+            with Image.open(logo_path) as logo:
+                logo = logo.convert('RGBA')
+                # Iso: marca compacta; TotalLogo ya trae "MIXLAB"
+                used_wordmark = bool(iso_path) is False
+                max_box = (210, 78) if used_wordmark else (78, 78)
+                logo.thumbnail(max_box, Image.Resampling.LANCZOS)
+                img.paste(logo, (margin, y), logo if logo.mode == 'RGBA' else None)
+                logo_h = logo.size[1]
+                logo_w = logo.size[0]
+        except Exception:
+            logo_h = 0
+            logo_w = 0
+            used_wordmark = False
+
+    brand_x = margin + (logo_w + 22 if logo_w else 0)
+    brand_y = y + max(0, (logo_h - 58) // 2) if logo_h else y
+    if used_wordmark:
+        # Wordmark ya dice MIXLAB → solo NIT/ciudad a la derecha
+        draw.text(
+            (brand_x, brand_y + 18),
+            f'{company.upper()}  ·  NIT {nit}',
+            fill=navy,
+            font=font_md_b,
+        )
+        draw.text((brand_x, brand_y + 52), city, fill=muted, font=font_sm)
+    else:
+        draw.text((brand_x, brand_y), company.upper(), fill=navy, font=font_lg_b)
+        draw.text(
+            (brand_x, brand_y + 42),
+            f'NIT {nit}  ·  {city}',
+            fill=muted,
+            font=font_sm,
+        )
+    y = max(y + logo_h, brand_y + 78) + 28
+
+    draw.line([(margin, y), (width - margin, y)], fill=line, width=2)
+    y += 34
+
+    # ── Estado del pago ──
+    draw.text((margin, y), 'COMPROBANTE DE PAGO', fill=gold_deep, font=font_xs)
+    y += 30
+    draw.text((margin, y), 'PAGO RECIBIDO', fill=navy, font=font_title)
+    y += 66
+
+    badge_fill = green if is_full_payment else gold_deep
+    badge_pad_x = 20
+    badge_h = 44
+    badge_w = int(draw.textlength(status_label, font=font_badge)) + badge_pad_x * 2
+    draw.rounded_rectangle(
+        [margin, y, margin + badge_w, y + badge_h],
+        radius=22,
+        fill=badge_fill,
+    )
+    draw.text(
+        (margin + badge_pad_x, y + 9),
+        status_label,
+        fill=white,
+        font=font_badge,
+    )
+
+    meta_txt = f'{document_number}  ·  COT-{quote.id}'
+    meta_w = draw.textlength(meta_txt, font=font_sm)
+    draw.text((width - margin - meta_w, y + 10), meta_txt, fill=muted, font=font_sm)
+    y += badge_h + 28
+
+    # ── Monto recibido (héroe visual) ──
+    amount_card_h = 196
+    amount_bg = green_soft if is_full_payment else gold_soft
+    amount_accent = green if is_full_payment else gold
+    draw.rounded_rectangle(
+        [margin, y, width - margin, y + amount_card_h],
+        radius=24,
+        fill=amount_bg,
+    )
+    # Acento lateral
+    draw.rounded_rectangle(
+        [margin, y, margin + 12, y + amount_card_h],
+        radius=6,
+        fill=amount_accent,
+    )
+    draw.text((margin + 36, y + 28), 'MONTO RECIBIDO', fill=muted, font=font_xs)
+    amount_txt = _receipt_money(payment_amount)
+    draw.text((margin + 36, y + 60), amount_txt, fill=navy, font=font_amount)
+    word_lines = _receipt_wrap_text(draw, words, font_sm, content_w - 80)
+    wy = y + 148
+    for line_txt in word_lines[:2]:
+        draw.text((margin + 36, wy), line_txt, fill=muted, font=font_sm)
+        wy += 28
+    y += amount_card_h + 28
+
+    # ── Datos del cliente (2 columnas) ──
+    def field_block(label, value, x, top, box_w):
+        draw.text((x, top), label.upper(), fill=soft_muted, font=font_xs)
+        lines = _receipt_wrap_text(draw, str(value), font_md_b, box_w - 4)
+        ty = top + 28
+        for line_txt in lines[:2]:
+            draw.text((x, ty), line_txt, fill=ink, font=font_md_b)
+            ty += 34
+        return ty
+
+    left_x = margin
+    right_x = margin + content_w // 2 + 12
+    col_w = content_w // 2 - 20
+    y1 = field_block('Cliente', client_name, left_x, y, col_w)
+    y2 = field_block('WhatsApp', client_phone, right_x, y, col_w)
+    y = max(y1, y2) + 16
+    y1 = field_block('Medio de pago', method_label, left_x, y, col_w)
+    y2 = field_block('Fecha del pago', paid_label, right_x, y, col_w)
+    y = max(y1, y2) + 26
+
+    # ── Resumen financiero + progreso ──
+    summary_top = y
+    summary_pad = 24
+    # Estimar alto: título + 3 filas + barra + % + padding
+    summary_h = 250
+    draw.rounded_rectangle(
+        [margin, summary_top, width - margin, summary_top + summary_h],
+        radius=20,
+        fill=soft_blue,
+    )
+    sy = summary_top + summary_pad
+    draw.text((margin + summary_pad, sy), 'RESUMEN FINANCIERO', fill=muted, font=font_xs)
+    sy += 36
+
+    summary_rows = [
+        (f'Total cotización COT-{quote.id}', _receipt_money(total_quote), ink, False),
+        ('Total abonado acumulado', _receipt_money(amount_paid), green if is_full_payment else ink, False),
+        (
+            'Saldo pendiente',
+            _receipt_money(remaining),
+            green if remaining <= 0 else (180, 83, 9),
+            True,
+        ),
+    ]
+    row_right = width - margin - summary_pad
+    for label, value, color, emphasize in summary_rows:
+        label_font = font_md_b if emphasize else font_sm
+        value_font = font_lg_b if emphasize else font_md_b
+        draw.text((margin + summary_pad, sy), label, fill=muted if not emphasize else ink, font=label_font)
+        vw = draw.textlength(value, font=value_font)
+        draw.text((row_right - vw, sy - (4 if emphasize else 0)), value, fill=color, font=value_font)
+        sy += 42 if emphasize else 38
+
+    # Barra de progreso
+    bar_x = margin + summary_pad
+    bar_w = content_w - summary_pad * 2
+    bar_y = sy + 6
+    bar_h = 16
+    draw.rounded_rectangle([bar_x, bar_y, bar_x + bar_w, bar_y + bar_h], radius=8, fill=line)
+    fill_w = int(bar_w * (paid_pct / 100.0))
+    if fill_w > 0:
+        draw.rounded_rectangle(
+            [bar_x, bar_y, bar_x + max(fill_w, 16 if paid_pct > 0 else 0), bar_y + bar_h],
+            radius=8,
+            fill=green if is_full_payment else gold,
+        )
+    pct_paid_txt = f'{paid_pct:.2f} % PAGADO'.replace('.', ',')
+    pct_pend_txt = f'{pending_pct:.2f} % PENDIENTE'.replace('.', ',')
+    draw.text((bar_x, bar_y + 26), pct_paid_txt, fill=green if is_full_payment else gold_deep, font=font_xs)
+    pend_w = draw.textlength(pct_pend_txt, font=font_xs)
+    draw.text((bar_x + bar_w - pend_w, bar_y + 26), pct_pend_txt, fill=muted, font=font_xs)
+    y = summary_top + summary_h + 24
+
+    # ── Historial de abonos (compacto) ──
+    if history_rows:
+        draw.text((margin, y), 'HISTORIAL DE ABONOS', fill=muted, font=font_xs)
+        y += 30
+        for pay in history_rows:
+            when = pay.created_at.strftime('%d/%m/%Y') if pay.created_at else '—'
+            method = pay.get_method_display()
+            left = f'{when}  ·  {method}'
+            right = _receipt_money(pay.amount)
+            # Resaltar el pago actual
+            is_current = payment is not None and getattr(payment, 'id', None) == pay.id
+            left_color = navy if is_current else muted
+            right_color = navy if is_current else ink
+            left_font = font_md_b if is_current else font_sm
+            draw.text((margin, y), left, fill=left_color, font=left_font)
+            rw = draw.textlength(right, font=font_md_b)
+            draw.text((width - margin - rw, y), right, fill=right_color, font=font_md_b)
+            y += 36
+        if history_extra:
+            more = f'+ {history_extra} abono(s) anterior(es)'
+            draw.text((margin, y), more, fill=soft_muted, font=font_xs)
+            y += 28
+        y += 8
+
+    # ── Pie (compacto; recorta canvas si sobra espacio vacío) ──
+    y += 10
+    draw.line([(margin, y), (width - margin, y)], fill=line, width=2)
+    y += 18
+    foot = f'{company}  ·  NIT {nit}'
+    fw = draw.textlength(foot, font=font_sm)
+    draw.text(((width - fw) / 2, y), foot, fill=muted, font=font_sm)
+    y += 34
+    note = (
+        'Documento interno MixLab que confirma la recepción del pago. '
+        'No reemplaza la factura electrónica DIAN cuando aplique.'
+    )
+    for line_txt in _receipt_wrap_text(draw, note, font_xs, content_w):
+        tw = draw.textlength(line_txt, font=font_xs)
+        draw.text(((width - tw) / 2, y), line_txt, fill=soft_muted, font=font_xs)
+        y += 26
+    y += 36
+
+    # Recortar alto final para WhatsApp (mín. 1200, máx. canvas)
+    final_h = min(height, max(1200, y))
+    if final_h < height:
+        img = img.crop((0, 0, width, final_h))
+
+    out = BytesIO()
+    img.save(out, format='PNG', optimize=True)
+    filename = f'{document_number}.png'
+    return out.getvalue(), {
+        'amount': payment_amount,
+        'method_label': method_label,
+        'paid_at': paid_at,
+        'is_full_payment': is_full_payment,
+        'document_number': document_number,
+        'filename': filename,
+        'content_type': 'image/png',
+    }, None
+
+
+def _quotation_wa_payment_proof_message(quote: Quotation, *, amount=None, method_label: str = '', paid_at=None, document_number: str = '') -> str:
+    lines = [
+        f'COT-{quote.id}',
+        f'Cliente: {quote.display_client_name or "—"}',
+    ]
+    if document_number:
+        lines.append(f'Comprobante: {document_number}')
+    if amount is not None:
+        lines.append(f'Monto recibido: {_wa_money(amount)}')
+    if method_label:
+        lines.append(f'Medio: {method_label}')
+    if paid_at:
+        try:
+            lines.append(f'Fecha: {paid_at.strftime("%d/%m/%Y %H:%M")}')
+        except Exception:
+            pass
+    remaining = getattr(quote, 'remaining_balance', None)
+    if remaining is not None:
+        lines.append(f'Saldo pendiente: {_wa_money(remaining)}')
+    lines.append('Adjuntamos la imagen del comprobante MixLab de pago recibido.')
+    return _wa_build_message('✅ *Comprobante MixLab · Pago recibido*', lines)
+
+
+@staff_member_required
+def quotation_wa_payment_proof(request, quotation_id):
+    """Remite al cliente por WhatsApp el comprobante MixLab de pago recibido (imagen)."""
+    q = get_object_or_404(Quotation.objects.select_related('existing_client'), id=quotation_id)
+    next_url = request.POST.get('next') or request.GET.get('next') or reverse(
+        'store:quotation_detail', kwargs={'quotation_id': q.id}
+    )
+    if request.method != 'POST':
         return redirect(next_url)
 
     phone = _wa_normalize_phone(q.display_client_phone or q.client_phone or '')
@@ -6471,14 +7757,46 @@ def quotation_wa_payment_reminder(request, quotation_id):
         messages.error(request, 'Esta cotización no tiene un celular o usuario de WhatsApp válido.')
         return redirect(next_url)
 
-    message = _quotation_wa_payment_reminder_message(q, request=request)
-    ok = _notify_whatsapp_n8n(message=message, phone=phone, request=request)
+    payment_id = (request.POST.get('payment_id') or '').strip()
+    pay = None
+    if payment_id.isdigit():
+        pay = q.payments.filter(id=int(payment_id)).first()
+        if not pay:
+            messages.error(request, 'No se encontró ese registro de pago.')
+            return redirect(next_url)
+    elif not q.payments.exists() and not (q.amount_paid or q.partial_payment_amount or q.payment_proof):
+        messages.error(request, 'Registra un pago antes de enviar el comprobante MixLab.')
+        return redirect(next_url)
+
+    image_bytes, meta, err = _build_payment_receipt_image_bytes(q, payment=pay)
+    if not image_bytes or not meta:
+        messages.error(request, err or 'No se pudo generar el comprobante MixLab.')
+        return redirect(next_url)
+
+    message = _quotation_wa_payment_proof_message(
+        q,
+        amount=meta['amount'],
+        method_label=meta['method_label'],
+        paid_at=meta['paid_at'],
+        document_number=meta['document_number'],
+    )
+    ok = _notify_whatsapp_n8n(
+        message=message,
+        phone=phone,
+        request=request,
+        image_bytes=image_bytes,
+        image_filename=meta['filename'],
+        image_content_type=meta.get('content_type') or 'image/png',
+    )
     if ok:
-        messages.success(request, f'Recordatorio de pago COT-{q.id} enviado por WhatsApp a {phone}.')
+        messages.success(
+            request,
+            f'Comprobante MixLab {meta["document_number"]} (imagen) enviado por WhatsApp a {phone}.',
+        )
     else:
         messages.error(
             request,
-            'No se pudo enviar el recordatorio. Revisa que n8n esté activo y el webhook configurado.',
+            'No se pudo enviar el comprobante MixLab. Revisa que n8n esté activo y acepte imagen.',
         )
     return redirect(next_url)
 
@@ -7152,7 +8470,11 @@ def quotation_detail(request, quotation_id):
                 request,
                 f'Pago completo en {method_label} registrado. Cotización cerrada como «Pagada».',
             )
-        return redirect('store:quotation_detail', quotation_id=q.id)
+        from urllib.parse import urlencode
+        ask_qs = urlencode({'enviar_recibo': '1', 'payment_id': pay.id})
+        return redirect(
+            reverse('store:quotation_detail', kwargs={'quotation_id': q.id}) + f'?{ask_qs}#payment-proof-section'
+        )
 
     # Actualizar estados (solo staff)
     if request.method == 'POST' and request.user.is_authenticated and request.user.is_staff:
@@ -7220,6 +8542,9 @@ def quotation_detail(request, quotation_id):
     # Prefetch pagos una sola vez (evita N+1 de amount_paid / has_payment_record)
     payment_records = list(q.payments.select_related('created_by').all())
     payments_total = sum((Decimal(str(p.amount or 0)) for p in payment_records), Decimal('0.00'))
+    has_payment_proof_image = bool(getattr(q, 'payment_proof', None)) or any(
+        bool(getattr(p, 'proof', None)) for p in payment_records
+    )
     fully_paid_statuses = _fully_paid_statuses()
     if q.order_status in fully_paid_statuses:
         amount_paid = Decimal(str(q.total or 0))
@@ -7260,6 +8585,7 @@ def quotation_detail(request, quotation_id):
         q.save(update_fields=['quotation_status', 'updated_at'])
 
     # Secciones secundarias (DIAN / alquiler / reseña) se cargan por AJAX
+    embed = (request.GET.get('embed') or '') == '1'
     return render(
         request,
         'store/quotation_detail.html',
@@ -7282,13 +8608,23 @@ def quotation_detail(request, quotation_id):
             'ask_send_client_wa': bool(
                 request.user.is_staff and request.GET.get('enviar_wa') == '1'
             ),
+            'ask_send_payment_receipt': bool(
+                request.user.is_staff and request.GET.get('enviar_recibo') == '1'
+            ),
+            'ask_payment': (
+                q.payments.filter(id=int(request.GET.get('payment_id'))).first()
+                if str(request.GET.get('payment_id') or '').isdigit()
+                else None
+            ),
             'payment_records': payment_records,
             'amount_paid': amount_paid,
             'remaining_balance': remaining_balance,
+            'has_payment_proof_image': has_payment_proof_image,
             'has_payment_record': has_payment_record,
             'combo_booking': combo_booking,
             'dian_invoice': None,
             'lazy_load_extras': True,
+            'embed': embed,
         },
     )
 
@@ -7369,12 +8705,12 @@ def quotation_schedule(request, quotation_id):
             + f'?next={reverse("store:quotation_detail", kwargs={"quotation_id": q.id})}'
         )
 
-    combos = list(
-        RentalCombo.objects.filter(available=True)
-        .order_by('name')
-    )
-    if not combos:
-        messages.error(request, 'No hay combos disponibles para agendar. Crea uno primero.')
+    combo = get_event_portfolio_combo()
+    if not combo:
+        messages.error(
+            request,
+            'No hay Portafolio de eventos configurado para agendar. Revisa el combo operativo.',
+        )
         return redirect('store:quotation_detail', quotation_id=q.id)
 
     # Prefill fecha desde notas "Fecha evento: DD/MM/YYYY [HH:MM]"
@@ -7395,18 +8731,8 @@ def quotation_schedule(request, quotation_id):
             prefill_time = m.group(2)
 
     form_error = ''
-    selected_combo_id = None
     if request.method == 'POST':
         try:
-            combo_id_raw = (request.POST.get('combo_id') or '').strip()
-            try:
-                selected_combo_id = int(combo_id_raw)
-            except (TypeError, ValueError):
-                raise ValidationError('Selecciona el combo al que se agenda este evento.')
-            combo = next((c for c in combos if c.id == selected_combo_id), None)
-            if not combo:
-                raise ValidationError('Combo inválido o no disponible.')
-
             event_date_raw = (request.POST.get('event_date') or '').strip()
             if not event_date_raw:
                 raise ValidationError('La fecha del evento es obligatoria.')
@@ -7495,7 +8821,7 @@ def quotation_schedule(request, quotation_id):
                 request,
                 f'Evento agendado el {event_date.strftime("%d/%m/%Y")}'
                 + (f' a las {event_time.strftime("%H:%M")}' if event_time else '')
-                + f' en «{combo.name}».',
+                + ' en el Portafolio de eventos.',
             )
             try:
                 wa_ok = bool(_notify_wa_combo_booking(booking, request=request, event='nuevo'))
@@ -7516,8 +8842,7 @@ def quotation_schedule(request, quotation_id):
 
     return render(request, 'store/quotation_schedule.html', {
         'quote': q,
-        'combos': combos,
-        'selected_combo_id': selected_combo_id or (combos[0].id if len(combos) == 1 else None),
+        'portfolio_combo': combo,
         'prefill_date': request.POST.get('event_date') or prefill_date,
         'prefill_time': request.POST.get('event_time') or prefill_time,
         'prefill_location': request.POST.get('location_text') or '',
@@ -7753,6 +9078,10 @@ def _pdf_link_callback(uri, rel):
     return path
 
 
+# Bump cuando cambie el diseño del HTML de cotización (invalida caché PDF).
+_QUOTATION_PDF_TEMPLATE_VERSION = 'v2'
+
+
 def _quotation_pdf_cache_path(quote: Quotation, iva_mode: str = 'with_iva', doc_type: str = 'cotizacion') -> str:
     """Disk cache path for generated quotation PDF (local media o /tmp en serverless)."""
     from django.conf import settings
@@ -7768,7 +9097,10 @@ def _quotation_pdf_cache_path(quote: Quotation, iva_mode: str = 'with_iva', doc_
         # Último recurso en entornos read-only
         folder = os.path.join('/tmp', 'frozz_pdf_cache')
         os.makedirs(folder, exist_ok=True)
-    return os.path.join(folder, f'COT{quote.id}-{stamp}-{mode}-{kind}-{paid}-sm.pdf')
+    return os.path.join(
+        folder,
+        f'COT{quote.id}-{stamp}-{mode}-{kind}-{paid}-{_QUOTATION_PDF_TEMPLATE_VERSION}.pdf',
+    )
 
 
 def _build_quotation_pdf_bytes(quote: Quotation, iva_mode: str = 'with_iva', doc_type: str = 'cotizacion'):
@@ -9493,11 +10825,9 @@ def _absolute_url(path_or_url: str, request=None) -> str:
 
 
 def _wa_money(amount) -> str:
-    """Formato simple de dinero para WhatsApp."""
-    try:
-        return f"${Decimal(amount):.2f}"
-    except Exception:
-        return f"${amount}"
+    """Pesos colombianos para WhatsApp: $307.000 COP."""
+    from .whatsapp import format_wa_money
+    return format_wa_money(amount)
 
 
 def _wa_normalize_phone(phone: str) -> str:
@@ -9518,15 +10848,40 @@ def _quotation_public_link(quote: Quotation, request=None) -> str:
     return _absolute_url(path, request=request)
 
 
+def _quotation_event_booking(quote: Quotation):
+    """
+    Reserva real vinculada a la cotización (ComboBooking con fecha).
+    No cuenta notas ni menciones sueltas de fecha.
+    """
+    try:
+        booking = quote.combo_booking
+    except ComboBooking.DoesNotExist:
+        return None
+    except Exception:
+        return None
+    if not booking or not booking.event_date:
+        return None
+    if (getattr(booking, 'status', '') or '').strip() == 'cancelado':
+        return None
+    return booking
+
+
 def _quotation_wa_share_message(quote: Quotation, request=None) -> str:
-    """Mensaje formal y corto. El PDF va adjunto, no como enlace."""
+    """
+    Mensaje comercial al cliente. El PDF va adjunto por n8n.
+    Con agenda → plantilla con fecha; sin agenda → plantilla de propuesta.
+    """
+    from .whatsapp import build_quotation_share_message
+
     quote.sync_client_snapshot_from_profile(save=False)
-    name = (quote.display_client_name or '').strip() or 'cliente'
-    return (
-        f"Hola {name}.\n\n"
-        f"Te compartimos la cotización COT-{quote.id} de MixLab, "
-        f"por un valor de {_wa_money(quote.total)}.\n\n"
-        "Quedamos atentos a tu confirmación."
+    booking = _quotation_event_booking(quote)
+    return build_quotation_share_message(
+        client_name=quote.display_client_name or quote.client_name or '',
+        quotation_id=quote.id,
+        total=quote.total,
+        event_date=booking.event_date if booking else None,
+        event_time=booking.event_time if booking else None,
+        has_booking=bool(booking),
     )
 
 
@@ -9626,10 +10981,14 @@ def _notify_whatsapp_n8n(
     request=None,
     pdf_bytes: bytes | None = None,
     pdf_filename: str = '',
+    image_bytes: bytes | None = None,
+    image_filename: str = '',
+    image_content_type: str = 'image/jpeg',
 ) -> bool:
     """
     Envía notificación a WhatsApp vía webhook n8n.
     Si hay PDF, va como archivo binario (multipart, campo pdf).
+    Si hay imagen, va como archivo binario (multipart, campo image).
     El enlace, cuando existe, va en `link` y no se pega al texto.
     """
     try:
@@ -9653,7 +11012,9 @@ def _notify_whatsapp_n8n(
 
     absolute_link = _absolute_url(link, request=request) if link else ''
     final_message = (message or '').strip()
-    filename = (pdf_filename or 'cotizacion.pdf').strip()
+    pdf_name = (pdf_filename or 'cotizacion.pdf').strip()
+    image_name = (image_filename or 'comprobante.jpg').strip()
+    image_mime = (image_content_type or 'image/jpeg').strip() or 'image/jpeg'
     headers = {}
     api_key = (getattr(settings_obj, 'wa_n8n_api_key', '') or '').strip()
     if api_key:
@@ -9662,17 +11023,23 @@ def _notify_whatsapp_n8n(
     try:
         import requests
         from io import BytesIO
-        if pdf_bytes:
+        if pdf_bytes or image_bytes:
+            data = {
+                'phone': target,
+                'message': final_message,
+            }
+            files = {}
+            if pdf_bytes:
+                data['filename'] = pdf_name
+                files['pdf'] = (pdf_name, BytesIO(pdf_bytes), 'application/pdf')
+            if image_bytes:
+                data['image_filename'] = image_name
+                data['filename'] = data.get('filename') or image_name
+                files['image'] = (image_name, BytesIO(image_bytes), image_mime)
             resp = requests.post(
                 webhook,
-                data={
-                    'phone': target,
-                    'message': final_message,
-                    'filename': filename,
-                },
-                files={
-                    'pdf': (filename, BytesIO(pdf_bytes), 'application/pdf'),
-                },
+                data=data,
+                files=files,
                 headers=headers,
                 timeout=25,
             )
@@ -9685,8 +11052,13 @@ def _notify_whatsapp_n8n(
                 payload['link'] = absolute_link
             resp = requests.post(webhook, json=payload, headers=headers, timeout=12)
         logger.info(
-            '[WA-N8N] POST %s status=%s phone=%s has_pdf=%s has_link=%s',
-            webhook, resp.status_code, target, bool(pdf_bytes), bool(absolute_link and not pdf_bytes),
+            '[WA-N8N] POST %s status=%s phone=%s has_pdf=%s has_image=%s has_link=%s',
+            webhook,
+            resp.status_code,
+            target,
+            bool(pdf_bytes),
+            bool(image_bytes),
+            bool(absolute_link and not pdf_bytes and not image_bytes),
         )
         return 200 <= resp.status_code < 300
     except Exception:
@@ -10050,6 +11422,9 @@ def _normalize_custom_quote_entry(raw) -> dict:
     unit_price = unit_price.quantize(Decimal('0.01'))
     image_item_id = None
     source_image = ''
+    flavor_ids = []
+    flavor_names = []
+    flavor_images = []
     if isinstance(raw, dict):
         try:
             iid = raw.get('image_item_id')
@@ -10057,6 +11432,54 @@ def _normalize_custom_quote_entry(raw) -> dict:
         except (TypeError, ValueError):
             image_item_id = None
         source_image = str(raw.get('source_image') or '').strip()[:300]
+        for raw_fid in (raw.get('flavor_ids') or []):
+            try:
+                flavor_ids.append(int(raw_fid))
+            except (TypeError, ValueError):
+                continue
+        for raw_name in (raw.get('flavor_names') or []):
+            txt = str(raw_name or '').strip()
+            if txt:
+                flavor_names.append(txt[:120])
+        for raw_img in (raw.get('flavor_images') or []):
+            url = str(raw_img or '').strip()
+            if url:
+                flavor_images.append(url[:500])
+        if not flavor_names and 'Sabores:' in name:
+            tail = name.split('Sabores:', 1)[1].strip()
+            flavor_names = [p.strip() for p in tail.split(',') if p.strip()]
+        # Si hay IDs pero faltan imágenes (p.ej. sesión vieja), resolver desde catálogo
+        if flavor_ids and len(flavor_images) < len(flavor_ids):
+            try:
+                by_id = {
+                    p.id: p
+                    for p in Product.objects.filter(pk__in=flavor_ids).only('id', 'image', 'name')
+                }
+                resolved_imgs = []
+                resolved_names = []
+                for fid in flavor_ids:
+                    p = by_id.get(fid)
+                    if not p:
+                        continue
+                    resolved_names.append(p.name)
+                    try:
+                        resolved_imgs.append(p.image.url if p.image else '')
+                    except Exception:
+                        resolved_imgs.append('')
+                if resolved_names and not flavor_names:
+                    flavor_names = resolved_names
+                if any(resolved_imgs):
+                    flavor_images = resolved_imgs
+            except Exception:
+                pass
+    flavors = [
+        {
+            'name': flavor_names[i] if i < len(flavor_names) else '',
+            'image_url': flavor_images[i] if i < len(flavor_images) else '',
+        }
+        for i in range(len(flavor_names))
+        if (flavor_names[i] if i < len(flavor_names) else '')
+    ]
     return {
         'kind': 'custom',
         'name': name[:200],
@@ -10067,6 +11490,10 @@ def _normalize_custom_quote_entry(raw) -> dict:
         'discount_percent': float(discount_value) if discount_type == 'percent' else 0.0,
         'image_item_id': image_item_id,
         'source_image': source_image,
+        'flavor_ids': flavor_ids,
+        'flavor_names': flavor_names,
+        'flavor_images': flavor_images,
+        'flavors': flavors,
     }
 
 
@@ -10194,6 +11621,61 @@ def _parse_portfolio_price(label) -> Decimal:
         return Decimal(raw).quantize(Decimal('0.01'))
     except Exception:
         return Decimal('0.00')
+
+
+def _format_portfolio_price_label(amount) -> str:
+    """Formato corto '$390.000' para etiqueta pública."""
+    try:
+        value = Decimal(str(amount or 0)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+    except Exception:
+        return ''
+    if value <= 0:
+        return ''
+    return f"${value:,.0f}".replace(',', '.')
+
+
+def _portfolio_unit_price(obj) -> Decimal:
+    """Precio de cotización: price_total numérico, si no parsea price_label."""
+    total = getattr(obj, 'price_total', None)
+    if total is not None:
+        try:
+            amount = Decimal(str(total))
+            if amount > 0:
+                return amount.quantize(Decimal('0.01'))
+        except Exception:
+            pass
+    return _parse_portfolio_price(getattr(obj, 'price_label', ''))
+
+
+def _read_portfolio_price_total(raw) -> Decimal | None:
+    """Lee precio total del POST; vacío → None."""
+    text = str(raw or '').strip().replace('$', '').replace(' ', '')
+    if not text:
+        return None
+    # Acepta 390000, 390.000 o 390000.00
+    if re.fullmatch(r'\d{1,3}(?:\.\d{3})+', text):
+        text = text.replace('.', '')
+    else:
+        text = text.replace(',', '.')
+    try:
+        amount = Decimal(text)
+    except Exception:
+        return None
+    if amount < 0:
+        return None
+    return amount.quantize(Decimal('0.01'))
+
+
+def _read_portfolio_machine(raw):
+    """Resuelve tipo de máquina (Product) desde el POST del portafolio."""
+    try:
+        machine_id = int(raw or 0)
+    except (TypeError, ValueError):
+        return None
+    if machine_id <= 0:
+        return None
+    options = {p.id: p for p in _granizado_machine_options()}
+    return options.get(machine_id)
 
 
 def _storage_file_url(name) -> str:
@@ -10390,6 +11872,9 @@ def _quote_payload(request) -> dict:
                 'subtotal': float(subtotal),
                 'subtotal_base': float(base_subtotal),
                 'subtotal_iva': float(iva_subtotal),
+                'flavor_names': custom.get('flavor_names') or [],
+                'flavor_images': custom.get('flavor_images') or [],
+                'flavors': custom.get('flavors') or [],
             })
             continue
 
@@ -10552,7 +12037,11 @@ def quotation_ajax_add_portfolio(request):
     except (TypeError, ValueError):
         obj_id = 0
     if kind == 'package':
-        obj = PortfolioPackage.objects.filter(pk=obj_id, is_active=True).first()
+        obj = (
+            PortfolioPackage.objects.filter(pk=obj_id, is_active=True)
+            .select_related('machine')
+            .first()
+        )
         label = 'Paquete'
     elif kind == 'addon':
         obj = PortfolioAddon.objects.filter(pk=obj_id, is_active=True).first()
@@ -10575,7 +12064,7 @@ def quotation_ajax_add_portfolio(request):
         except Exception:
             return JsonResponse({'error': 'Precio inválido'}, status=400)
     else:
-        unit_price = _parse_portfolio_price(obj.price_label)
+        unit_price = _portfolio_unit_price(obj)
     if unit_price < 0:
         unit_price = Decimal('0.00')
 
@@ -10583,21 +12072,90 @@ def quotation_ajax_add_portfolio(request):
     if getattr(obj, 'image', None):
         source_image = obj.image.name or ''
 
+    flavor_ids = []
+    flavor_names = []
+    flavor_images = []
+    tank_count = 0
+    if kind == 'package':
+        machine_name = obj.machine.name if getattr(obj, 'machine_id', None) and obj.machine else ''
+        tank_count = _machine_tank_count(machine_name)
+        raw_flavor_ids = request.POST.getlist('flavor_ids')
+        if not raw_flavor_ids:
+            # Compat: "12,19" en un solo campo
+            joined = (request.POST.get('flavor_ids') or '').strip()
+            if joined:
+                raw_flavor_ids = [p.strip() for p in joined.split(',') if p.strip()]
+        parsed_ids = []
+        for raw in raw_flavor_ids:
+            try:
+                parsed_ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        # Quitar duplicados preservando orden
+        seen = set()
+        unique_ids = []
+        for fid in parsed_ids:
+            if fid in seen:
+                continue
+            seen.add(fid)
+            unique_ids.append(fid)
+        if tank_count > 0:
+            if len(unique_ids) != tank_count:
+                return JsonResponse({
+                    'error': (
+                        f'Este combo es de {tank_count} tanque'
+                        f'{"s" if tank_count != 1 else ""}: elige exactamente '
+                        f'{tank_count} sabor{"es" if tank_count != 1 else ""}.'
+                    ),
+                    'tank_count': tank_count,
+                }, status=400)
+            flavors = list(
+                Product.objects.filter(
+                    pk__in=unique_ids,
+                    available=True,
+                    category__name__icontains='base de granizado',
+                )
+            )
+            by_id = {p.id: p for p in flavors}
+            ordered = [by_id[i] for i in unique_ids if i in by_id]
+            if len(ordered) != tank_count:
+                return JsonResponse({
+                    'error': 'Hay sabores inválidos o no disponibles. Elige de nuevo.',
+                    'tank_count': tank_count,
+                }, status=400)
+            flavor_ids = [p.id for p in ordered]
+            flavor_names = [p.name for p in ordered]
+            flavor_images = []
+            for p in ordered:
+                try:
+                    flavor_images.append(p.image.url if p.image else '')
+                except Exception:
+                    flavor_images.append('')
+
+    # Nombre limpio; los sabores van aparte (con fotos) en la línea
+    line_name = f'{label}: {obj.title}'
+
     q = _get_quote_session(request)
     key = f'custom:{uuid.uuid4().hex[:12]}'
     q[key] = _normalize_custom_quote_entry({
-        'name': f'{label}: {obj.title}'[:200],
+        'name': line_name[:200],
         'qty': qty,
         'unit_price': float(unit_price),
         'discount_type': 'percent',
         'discount_value': 0.0,
         'source_image': source_image,
+        'flavor_ids': flavor_ids,
+        'flavor_names': flavor_names,
+        'flavor_images': flavor_images,
     })
     request.session['quotation'] = q
     request.session.modified = True
     payload = _quote_payload(request)
     payload['added'] = 1
     payload['line_key'] = key
+    payload['tank_count'] = tank_count
+    payload['flavor_names'] = flavor_names
+    payload['flavor_images'] = flavor_images
     return JsonResponse(payload)
 
 
@@ -10759,6 +12317,215 @@ def dilution_product_delete(request, item_id):
 
 
 @staff_member_required
+def site_views_hub(request):
+    """Panel de configuración: landings / views públicas editables."""
+    settings_obj = SiteSettings.load()
+    try:
+        pkg_count = PortfolioPackage.objects.filter(is_active=True).count()
+    except Exception:
+        pkg_count = 0
+    try:
+        addon_count = PortfolioAddon.objects.filter(is_active=True).count()
+    except Exception:
+        addon_count = 0
+    try:
+        stage_count = PrepStage.objects.filter(is_active=True).count()
+    except Exception:
+        stage_count = 0
+    try:
+        from .models import FlowDiagram
+        flow_count = FlowDiagram.objects.count()
+    except Exception:
+        flow_count = 0
+
+    def abs_url(name):
+        try:
+            path = reverse(f'store:{name}')
+            return request.build_absolute_uri(path)
+        except Exception:
+            return ''
+
+    views_catalog = [
+        {
+            'id': 'portfolio',
+            'group': 'Eventos',
+            'title': 'Portafolio',
+            'subtitle': 'Landing comercial de paquetes y adicionales',
+            'icon': 'bi-collection',
+            'accent': 'gold',
+            'public_name': 'portfolio_public',
+            'public_path': '/portafolio/',
+            'manage_name': 'portfolio_manage',
+            'manage_label': 'Editar contenido',
+            'meta': [
+                f'{pkg_count} paquete(s)',
+                f'{addon_count} adicional(es)',
+            ],
+            'updated_at': getattr(settings_obj, 'portfolio_updated_at', None),
+            'note': 'Fuente comercial de la cotización y agenda del Paquete de Eventos.',
+        },
+        {
+            'id': 'requisitos',
+            'group': 'Eventos',
+            'title': 'Requisitos del portafolio',
+            'subtitle': 'Requisitos del servicio / política de cumplimiento',
+            'icon': 'bi-clipboard-check',
+            'accent': 'navy',
+            'public_name': 'requisitos',
+            'public_path': '/requisitos/',
+            'manage_name': None,
+            'manage_label': None,
+            'meta': ['Landing pública'],
+            'updated_at': None,
+            'note': 'Página pública que el cliente ve antes o junto al portafolio.',
+        },
+        {
+            'id': 'prep',
+            'group': 'Eventos',
+            'title': 'Preparación de eventos',
+            'subtitle': 'Guía de preparación y etapas del evento',
+            'icon': 'bi-stars',
+            'accent': 'green',
+            'public_name': 'prep_public',
+            'public_path': '/preparacion/',
+            'manage_name': 'prep_manage',
+            'manage_label': 'Editar preparación',
+            'meta': [f'{stage_count} etapa(s)'],
+            'updated_at': None,
+            'note': 'Contenido educativo para el cliente previo al evento.',
+        },
+        {
+            'id': 'eventos',
+            'group': 'Eventos',
+            'title': 'Landing de eventos',
+            'subtitle': 'Página principal de captura de leads de eventos',
+            'icon': 'bi-calendar-heart',
+            'accent': 'blue',
+            'public_name': 'event_landing',
+            'public_path': '/eventos/',
+            'manage_name': 'event_leads_list',
+            'manage_label': 'Ver leads',
+            'meta': ['Captura de leads'],
+            'updated_at': None,
+            'note': 'Landing operativa de eventos y seguimiento en Leads.',
+        },
+        {
+            'id': 'paquete_mesa',
+            'group': 'Eventos',
+            'title': 'Paquete de mesa',
+            'subtitle': 'Landing específica del paquete de mesa',
+            'icon': 'bi-cup-straw',
+            'accent': 'blue',
+            'public_name': 'paquete_mesa_landing',
+            'public_path': '/eventos/paquete-de-mesa/',
+            'manage_name': None,
+            'manage_label': None,
+            'meta': ['Landing pública'],
+            'updated_at': None,
+            'note': '',
+        },
+        {
+            'id': 'advisor',
+            'group': 'Comercial',
+            'title': 'Asesor al cliente',
+            'subtitle': 'Invitaciones y formulario guiado de asesoría',
+            'icon': 'bi-person-lines-fill',
+            'accent': 'navy',
+            'public_name': None,
+            'public_path': '/asesor/<token>/',
+            'manage_name': 'advisor_invite_list',
+            'manage_label': 'Gestionar invitaciones',
+            'meta': ['Por enlace único'],
+            'updated_at': None,
+            'note': 'Cada cliente entra con su token personal.',
+        },
+        {
+            'id': 'flujos',
+            'group': 'Comercial',
+            'title': 'Flujos',
+            'subtitle': 'Diagramas / flujos públicos y editor manager',
+            'icon': 'bi-diagram-3',
+            'accent': 'blue',
+            'public_name': 'flow_diagram_public_list',
+            'public_path': '/flujos/',
+            'manage_name': 'flow_diagram_list',
+            'manage_label': 'Editar flujos',
+            'meta': [f'{flow_count} flujo(s)'],
+            'updated_at': None,
+            'note': '',
+        },
+        {
+            'id': 'alianza_biztra',
+            'group': 'Alianzas',
+            'title': 'Alianza Biztra',
+            'subtitle': 'Landing de alianza comercial Biztra',
+            'icon': 'bi-handshake',
+            'accent': 'gold',
+            'public_name': 'alianza_biztra',
+            'public_path': '/alianza/biztra/',
+            'manage_name': None,
+            'manage_label': None,
+            'meta': ['Landing pública'],
+            'updated_at': None,
+            'note': '',
+        },
+        {
+            'id': 'alianza_drinzz',
+            'group': 'Alianzas',
+            'title': 'Alianza Drinzz',
+            'subtitle': 'Landing de alianza + contrato Drinzz',
+            'icon': 'bi-shop',
+            'accent': 'green',
+            'public_name': 'alianza_drinzz',
+            'public_path': '/alianza/drinzz/',
+            'manage_name': 'drinzz_contract_edit',
+            'manage_label': 'Editar contrato',
+            'meta': ['Landing + contrato'],
+            'updated_at': None,
+            'note': '',
+        },
+        {
+            'id': 'site',
+            'group': 'Sistema',
+            'title': 'Configuración del sitio',
+            'subtitle': 'Contacto, WhatsApp, redes y métodos de pago',
+            'icon': 'bi-gear',
+            'accent': 'navy',
+            'public_name': 'home',
+            'public_path': '/',
+            'manage_name': 'site_settings_edit',
+            'manage_label': 'Abrir configuración',
+            'meta': ['Global'],
+            'updated_at': getattr(settings_obj, 'updated_at', None),
+            'note': 'Datos transversales que alimentan landings y cotizaciones.',
+        },
+    ]
+
+    for item in views_catalog:
+        item['public_url'] = (
+            abs_url(item['public_name']) if item.get('public_name') else ''
+        )
+        item['manage_url'] = (
+            reverse(f"store:{item['manage_name']}") if item.get('manage_name') else ''
+        )
+
+    groups = []
+    seen = {}
+    for item in views_catalog:
+        g = item['group']
+        if g not in seen:
+            seen[g] = {'name': g, 'items': []}
+            groups.append(seen[g])
+        seen[g]['items'].append(item)
+
+    return render(request, 'store/inventory/site_views_hub.html', {
+        'groups': groups,
+        'views_count': len(views_catalog),
+        'settings_obj': settings_obj,
+    })
+
+
+@staff_member_required
 def site_settings_edit(request):
     """Editar contacto, redes sociales, WhatsApp y métodos de pago del sitio."""
     settings_obj = SiteSettings.load()
@@ -10864,6 +12631,21 @@ def _portfolio_valid_image(file_obj, *, max_mb: int = 8) -> str:
     return ''
 
 
+def _portfolio_manage_respond(request, ok: bool, message: str, *, reload: bool = False, level: str = 'success'):
+    """Respuesta unificada para POST del editor de portafolio (AJAX o redirect)."""
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    if is_ajax:
+        return JsonResponse({'ok': bool(ok), 'message': message or '', 'reload': bool(reload)})
+    if ok:
+        if level == 'warning':
+            messages.warning(request, message)
+        else:
+            messages.success(request, message)
+    elif message:
+        messages.error(request, message)
+    return redirect('store:portfolio_manage')
+
+
 @staff_member_required
 def portfolio_manage(request):
     """Staff: editar landing web de portafolio (hero, paquetes, galería). PDF solo interno."""
@@ -10878,59 +12660,64 @@ def portfolio_manage(request):
                 settings_obj.portfolio_pdf = None
                 settings_obj.portfolio_updated_at = None
                 settings_obj.save(update_fields=['portfolio_pdf', 'portfolio_updated_at', 'updated_at'])
-                messages.success(request, 'PDF interno eliminado.')
-            return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, True, 'PDF interno eliminado.', reload=True)
+            return _portfolio_manage_respond(request, True, 'No había PDF para eliminar.', reload=True)
 
         if action == 'remove_cover':
             if settings_obj.portfolio_cover:
                 settings_obj.portfolio_cover.delete(save=False)
                 settings_obj.portfolio_cover = None
                 settings_obj.save(update_fields=['portfolio_cover', 'updated_at'])
-                messages.success(request, 'Miniatura OG eliminada.')
-            return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, True, 'Miniatura OG eliminada.', reload=True)
+            return _portfolio_manage_respond(request, True, 'No había miniatura para eliminar.', reload=True)
 
         if action == 'remove_hero':
             if settings_obj.portfolio_hero_image:
                 settings_obj.portfolio_hero_image.delete(save=False)
                 settings_obj.portfolio_hero_image = None
                 settings_obj.save(update_fields=['portfolio_hero_image', 'updated_at'])
-                messages.success(request, 'Imagen hero eliminada.')
-            return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, True, 'Imagen hero eliminada.', reload=True)
+            return _portfolio_manage_respond(request, True, 'No había imagen hero.', reload=True)
 
         if action == 'remove_hero_video':
             if settings_obj.portfolio_hero_video:
                 settings_obj.portfolio_hero_video.delete(save=False)
                 settings_obj.portfolio_hero_video = None
                 settings_obj.save(update_fields=['portfolio_hero_video', 'updated_at'])
-                messages.success(request, 'Video hero eliminado.')
-            return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, True, 'Video hero eliminado.', reload=True)
+            return _portfolio_manage_respond(request, True, 'No había video hero.', reload=True)
 
         if action == 'remove_about':
             if settings_obj.portfolio_about_image:
                 settings_obj.portfolio_about_image.delete(save=False)
                 settings_obj.portfolio_about_image = None
                 settings_obj.save(update_fields=['portfolio_about_image', 'updated_at'])
-                messages.success(request, 'Imagen de experiencia eliminada.')
-            return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, True, 'Imagen de experiencia eliminada.', reload=True)
+            return _portfolio_manage_respond(request, True, 'No había imagen de experiencia.', reload=True)
 
         if action == 'add_package':
             title = (request.POST.get('pkg_title') or '').strip()
             if not title:
-                messages.error(request, 'El título del paquete es obligatorio.')
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, 'El título del paquete es obligatorio.')
             img = request.FILES.get('pkg_image')
             err = _portfolio_valid_image(img)
             if err:
-                messages.error(request, err)
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, err)
             try:
                 sort_order = max(0, int(request.POST.get('pkg_sort_order') or 0))
             except (TypeError, ValueError):
                 sort_order = 0
+            price_total = _read_portfolio_price_total(request.POST.get('pkg_price_total'))
+            price_label = (request.POST.get('pkg_price_label') or '').strip()[:80]
+            if not price_label and price_total is not None:
+                price_label = _format_portfolio_price_label(price_total)[:80]
+            machine = _read_portfolio_machine(request.POST.get('pkg_machine_id'))
             pkg = PortfolioPackage(
                 title=title[:160],
                 description=(request.POST.get('pkg_description') or '').strip(),
-                price_label=(request.POST.get('pkg_price_label') or '').strip()[:80],
+                machine=machine,
+                price_total=price_total,
+                price_label=price_label,
                 link_url=(request.POST.get('pkg_link_url') or '').strip()[:300],
                 sort_order=sort_order,
                 is_active=bool(request.POST.get('pkg_is_active')),
@@ -10938,27 +12725,30 @@ def portfolio_manage(request):
             if img:
                 pkg.image = img
             pkg.save()
-            messages.success(request, f'Paquete “{pkg.title}” creado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Paquete “{pkg.title}” creado.', reload=True)
 
         if action == 'update_package':
             pkg = get_object_or_404(PortfolioPackage, pk=request.POST.get('pkg_id'))
             title = (request.POST.get('pkg_title') or '').strip()
             if not title:
-                messages.error(request, 'El título del paquete es obligatorio.')
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, 'El título del paquete es obligatorio.')
             img = request.FILES.get('pkg_image')
             err = _portfolio_valid_image(img)
             if err:
-                messages.error(request, err)
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, err)
             try:
                 sort_order = max(0, int(request.POST.get('pkg_sort_order') or 0))
             except (TypeError, ValueError):
                 sort_order = pkg.sort_order
+            price_total = _read_portfolio_price_total(request.POST.get('pkg_price_total'))
+            price_label = (request.POST.get('pkg_price_label') or '').strip()[:80]
+            if not price_label and price_total is not None:
+                price_label = _format_portfolio_price_label(price_total)[:80]
             pkg.title = title[:160]
             pkg.description = (request.POST.get('pkg_description') or '').strip()
-            pkg.price_label = (request.POST.get('pkg_price_label') or '').strip()[:80]
+            pkg.machine = _read_portfolio_machine(request.POST.get('pkg_machine_id'))
+            pkg.price_total = price_total
+            pkg.price_label = price_label
             pkg.link_url = (request.POST.get('pkg_link_url') or '').strip()[:300]
             pkg.sort_order = sort_order
             pkg.is_active = bool(request.POST.get('pkg_is_active'))
@@ -10967,8 +12757,7 @@ def portfolio_manage(request):
                     pkg.image.delete(save=False)
                 pkg.image = img
             pkg.save()
-            messages.success(request, f'Paquete “{pkg.title}” actualizado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Paquete “{pkg.title}” actualizado.')
 
         if action == 'delete_package':
             pkg = get_object_or_404(PortfolioPackage, pk=request.POST.get('pkg_id'))
@@ -10976,18 +12765,15 @@ def portfolio_manage(request):
             if pkg.image:
                 pkg.image.delete(save=False)
             pkg.delete()
-            messages.warning(request, f'Paquete “{title}” eliminado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Paquete “{title}” eliminado.', reload=True, level='warning')
 
         if action == 'add_gallery':
             img = request.FILES.get('gallery_image')
             if not img:
-                messages.error(request, 'Selecciona una imagen para la galería.')
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, 'Selecciona una imagen para la galería.')
             err = _portfolio_valid_image(img, max_mb=10)
             if err:
-                messages.error(request, err)
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, err)
             try:
                 sort_order = max(0, int(request.POST.get('gallery_sort_order') or 0))
             except (TypeError, ValueError):
@@ -10999,8 +12785,7 @@ def portfolio_manage(request):
                     from datetime import date as _date
                     event_date = _date.fromisoformat(raw_date)
                 except ValueError:
-                    messages.error(request, 'Fecha de galería inválida.')
-                    return redirect('store:portfolio_manage')
+                    return _portfolio_manage_respond(request, False, 'Fecha de galería inválida.')
             PortfolioGalleryImage.objects.create(
                 image=img,
                 caption=(request.POST.get('gallery_caption') or '').strip()[:200],
@@ -11009,8 +12794,7 @@ def portfolio_manage(request):
                 sort_order=sort_order,
                 is_active=True,
             )
-            messages.success(request, 'Foto agregada a la galería.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, 'Foto agregada a la galería.', reload=True)
 
         if action == 'update_gallery':
             item = get_object_or_404(PortfolioGalleryImage, pk=request.POST.get('gallery_id'))
@@ -11026,67 +12810,69 @@ def portfolio_manage(request):
                     from datetime import date as _date
                     item.event_date = _date.fromisoformat(raw_date)
                 except ValueError:
-                    messages.error(request, 'Fecha de galería inválida.')
-                    return redirect('store:portfolio_manage')
+                    return _portfolio_manage_respond(request, False, 'Fecha de galería inválida.')
             item.sort_order = sort_order
             item.is_active = bool(request.POST.get('gallery_is_active'))
             item.save(update_fields=['caption', 'location', 'event_date', 'sort_order', 'is_active'])
-            messages.success(request, 'Foto de galería actualizada.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, 'Foto de galería actualizada.')
 
         if action == 'delete_gallery':
             item = get_object_or_404(PortfolioGalleryImage, pk=request.POST.get('gallery_id'))
             if item.image:
                 item.image.delete(save=False)
             item.delete()
-            messages.warning(request, 'Foto de galería eliminada.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, 'Foto de galería eliminada.', reload=True, level='warning')
 
         if action == 'add_addon':
             title = (request.POST.get('addon_title') or '').strip()
             if not title:
-                messages.error(request, 'El título del adicional es obligatorio.')
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, 'El título del adicional es obligatorio.')
             img = request.FILES.get('addon_image')
             err = _portfolio_valid_image(img)
             if err:
-                messages.error(request, err)
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, err)
             try:
                 sort_order = max(0, int(request.POST.get('addon_sort_order') or 0))
             except (TypeError, ValueError):
                 sort_order = 0
+            price_total = _read_portfolio_price_total(request.POST.get('addon_price_total'))
+            price_label = (request.POST.get('addon_price_label') or '').strip()[:80]
+            if not price_label and price_total is not None:
+                price_label = _format_portfolio_price_label(price_total)[:80]
             addon = PortfolioAddon(
                 title=title[:160],
                 description=(request.POST.get('addon_description') or '').strip(),
-                price_label=(request.POST.get('addon_price_label') or '').strip()[:80],
+                price_total=price_total,
+                price_label=price_label,
                 sort_order=sort_order,
                 is_active=bool(request.POST.get('addon_is_active')),
             )
             if img:
                 addon.image = img
             addon.save()
-            messages.success(request, f'Adicional “{addon.title}” creado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Adicional “{addon.title}” creado.', reload=True)
 
         if action == 'update_addon':
             addon = get_object_or_404(PortfolioAddon, pk=request.POST.get('addon_id'))
             title = (request.POST.get('addon_title') or '').strip()
             if not title:
-                messages.error(request, 'El título del adicional es obligatorio.')
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, 'El título del adicional es obligatorio.')
             img = request.FILES.get('addon_image')
             err = _portfolio_valid_image(img)
             if err:
-                messages.error(request, err)
-                return redirect('store:portfolio_manage')
+                return _portfolio_manage_respond(request, False, err)
             try:
                 sort_order = max(0, int(request.POST.get('addon_sort_order') or 0))
             except (TypeError, ValueError):
                 sort_order = addon.sort_order
+            price_total = _read_portfolio_price_total(request.POST.get('addon_price_total'))
+            price_label = (request.POST.get('addon_price_label') or '').strip()[:80]
+            if not price_label and price_total is not None:
+                price_label = _format_portfolio_price_label(price_total)[:80]
             addon.title = title[:160]
             addon.description = (request.POST.get('addon_description') or '').strip()
-            addon.price_label = (request.POST.get('addon_price_label') or '').strip()[:80]
+            addon.price_total = price_total
+            addon.price_label = price_label
             addon.sort_order = sort_order
             addon.is_active = bool(request.POST.get('addon_is_active'))
             if img:
@@ -11094,8 +12880,7 @@ def portfolio_manage(request):
                     addon.image.delete(save=False)
                 addon.image = img
             addon.save()
-            messages.success(request, f'Adicional “{addon.title}” actualizado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Adicional “{addon.title}” actualizado.')
 
         if action == 'delete_addon':
             addon = get_object_or_404(PortfolioAddon, pk=request.POST.get('addon_id'))
@@ -11103,8 +12888,7 @@ def portfolio_manage(request):
             if addon.image:
                 addon.image.delete(save=False)
             addon.delete()
-            messages.warning(request, f'Adicional “{title}” eliminado.')
-            return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, True, f'Adicional “{title}” eliminado.', reload=True, level='warning')
 
         # save_content (default)
         error = ''
@@ -11181,11 +12965,9 @@ def portfolio_manage(request):
                 update_fields.extend(['portfolio_pdf', 'portfolio_updated_at'])
 
         if error:
-            messages.error(request, error)
-        else:
-            settings_obj.save(update_fields=list(dict.fromkeys(update_fields)))
-            messages.success(request, 'Contenido del portafolio guardado.')
-        return redirect('store:portfolio_manage')
+            return _portfolio_manage_respond(request, False, error)
+        settings_obj.save(update_fields=list(dict.fromkeys(update_fields)))
+        return _portfolio_manage_respond(request, True, 'Contenido del portafolio guardado.')
 
     public_url = ''
     try:
@@ -11198,7 +12980,8 @@ def portfolio_manage(request):
         'public_url': public_url,
         'has_pdf': bool(settings_obj.portfolio_pdf),
         'has_cover': bool(settings_obj.portfolio_cover),
-        'packages': PortfolioPackage.objects.all(),
+        'packages': PortfolioPackage.objects.select_related('machine').all(),
+        'machine_options': _granizado_machine_options(),
         'gallery': PortfolioGalleryImage.objects.all().order_by('-event_date', '-created_at', 'id'),
         'addons': PortfolioAddon.objects.all(),
     })
@@ -11231,7 +13014,7 @@ def portfolio_public(request):
     from urllib.parse import quote
     wa_share = 'https://wa.me/?text=' + quote(f'Revisa el portafolio MixLab Eventos:\n{share_url}')
 
-    packages = PortfolioPackage.objects.filter(is_active=True)
+    packages = PortfolioPackage.objects.filter(is_active=True).select_related('machine')
     gallery = PortfolioGalleryImage.objects.filter(is_active=True).order_by(
         '-event_date', '-created_at', 'id'
     )

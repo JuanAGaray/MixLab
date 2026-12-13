@@ -1,0 +1,13 @@
+<nav class="ops-rail" aria-label="Centro operativo">
+  <a class="ops-rail-brand" href="{% url 'store:managers_dashboard' %}" title="Panel diario" aria-label="Panel diario">
+    <i class="bi bi-grid-1x2"></i>
+  </a>
+  <a href="{% url 'store:inbox' %}" class="active" title="Inbox" aria-label="Inbox"><i class="bi bi-chat-dots"></i></a>
+  <a href="{% url 'store:quotation_list' %}" title="Cotizaciones" aria-label="Cotizaciones"><i class="bi bi-file-earmark-text"></i></a>
+  <a href="{% url 'store:event_portfolio_agenda' %}" title="Paquete de Eventos" aria-label="Paquete de Eventos"><i class="bi bi-calendar2-event"></i></a>
+  <a href="{% url 'store:inventory_dashboard' %}" title="Inventario" aria-label="Inventario"><i class="bi bi-boxes"></i></a>
+  <a href="{% url 'store:sales_list' %}" title="Ventas" aria-label="Ventas"><i class="bi bi-graph-up-arrow"></i></a>
+  <a href="{% url 'store:finance_list' %}" title="Finanzas" aria-label="Finanzas"><i class="bi bi-cash-stack"></i></a>
+  <span class="ops-rail-spacer"></span>
+  <a href="{% url 'store:home' %}" title="Salir al sitio" aria-label="Salir al sitio"><i class="bi bi-house"></i></a>
+</nav>

@@ -63,6 +63,7 @@ urlpatterns = [
     path('cotizaciones/<int:quotation_id>/agendar/', views.quotation_schedule, name='quotation_schedule'),
     path('cotizaciones/<int:quotation_id>/wa/enviar/', views.quotation_wa_share, name='quotation_wa_share'),
     path('cotizaciones/<int:quotation_id>/wa/recordatorio-pago/', views.quotation_wa_payment_reminder, name='quotation_wa_payment_reminder'),
+    path('cotizaciones/<int:quotation_id>/wa/comprobante-pago/', views.quotation_wa_payment_proof, name='quotation_wa_payment_proof'),
     path('cotizaciones/<int:quotation_id>/editar/', views.quotation_edit, name='quotation_edit'),
     path('cotizaciones/<int:quotation_id>/editar/cancelar/', views.quotation_edit_cancel, name='quotation_edit_cancel'),
     path('cotizaciones/<int:quotation_id>/pdf/', views.quotation_pdf, name='quotation_pdf'),
@@ -150,10 +151,27 @@ urlpatterns = [
     
     # Inventory routes
     path('inventory/', views.inventory_dashboard, name='inventory_dashboard'),
+    path('inventory/equipos/', views.inventory_equipment, name='inventory_equipment'),
+    path('inventory/paquetes/', views.inventory_packages, name='inventory_packages'),
+    path(
+        'inventory/portafolio-eventos/',
+        views.event_portfolio_agenda,
+        name='event_portfolio_agenda',
+    ),
     path('inventory/products/', views.inventory_list, name='inventory_list'),
     path('inventory/products/create/', views.inventory_create, name='inventory_create'),
+    path(
+        'inventory/products/quick-create/',
+        views.inventory_quick_create_product,
+        name='inventory_quick_create_product',
+    ),
     path('inventory/products/<int:product_id>/', views.inventory_detail, name='inventory_detail'),
     path('inventory/products/<int:product_id>/edit/', views.inventory_edit, name='inventory_edit'),
+    path(
+        'inventory/products/<int:product_id>/quick-edit/',
+        views.inventory_quick_edit_product,
+        name='inventory_quick_edit_product',
+    ),
     path('inventory/products/<int:product_id>/delete/', views.inventory_delete, name='inventory_delete'),
     path('inventory/products/<int:product_id>/duplicate/', views.inventory_duplicate, name='inventory_duplicate'),
     path('inventory/products/<int:product_id>/toggle-available/', views.inventory_toggle_available, name='inventory_toggle_available'),
@@ -183,6 +201,11 @@ urlpatterns = [
     
     # Categories
     path('inventory/categories/create/', views.inventory_create_category, name='inventory_create_category'),
+    path(
+        'inventory/categories/<int:category_id>/delete/',
+        views.inventory_delete_category,
+        name='inventory_delete_category',
+    ),
     path('inventory/maquinas/', event_supply.machine_city_stock, name='machine_city_stock'),
     path('inventory/n8n/paquetes/', event_supply.n8n_event_packages, name='n8n_event_packages'),
     path('inventory/n8n/disponibilidad/', event_supply.n8n_machine_availability, name='n8n_machine_availability'),
@@ -256,7 +279,8 @@ urlpatterns = [
     path('inventory/calculadora/<int:item_id>/editar/', views.dilution_product_edit, name='dilution_product_edit'),
     path('inventory/calculadora/<int:item_id>/eliminar/', views.dilution_product_delete, name='dilution_product_delete'),
 
-    # Configuración del sitio (contacto, redes, WA) y contrato Drinzz
+    # Configuración del sitio (contacto, redes, WA), views públicas y contrato Drinzz
+    path('inventory/configuracion/views/', views.site_views_hub, name='site_views_hub'),
     path('inventory/configuracion-sitio/', views.site_settings_edit, name='site_settings_edit'),
     path('inventory/contrato-drinzz/', views.drinzz_contract_edit, name='drinzz_contract_edit'),
 ]

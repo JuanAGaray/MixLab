@@ -1,22 +1,42 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}Portafolio · MixLab{% endblock %}
 
-{% block content %}
-<div class="container py-4" style="max-width:980px">
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+{% block ops_extra_css %}
+<style>
+  .pf-manage-page { width: 100%; max-width: none; }
+  #pf-ajax-toast {
+    position: fixed; right: 1rem; bottom: 1rem; z-index: 1080;
+    min-width: 240px; max-width: min(420px, calc(100vw - 2rem));
+    display: none; box-shadow: 0 10px 30px rgba(15,23,42,.18);
+  }
+  #pf-ajax-toast.show { display: block; }
+  form.is-saving { opacity: .72; pointer-events: none; }
+</style>
+{% endblock %}
+
+{% block operations_content %}
+<div class="pf-manage-page">
+  <div id="pf-ajax-toast" class="alert mb-0" role="status" aria-live="polite"></div>
+  <header class="ops-page-head mb-3">
     <div>
-      <h1 class="h4 fw-bold mb-1">Portafolio web (eventos)</h1>
-      <p class="text-muted small mb-0">
+      <a href="{% url 'store:site_views_hub' %}" class="text-decoration-none small text-muted">
+        <i class="bi bi-arrow-left"></i> Views
+      </a>
+      <p class="ops-eyebrow mt-2">Configuración · Views</p>
+      <h1 class="ops-title">Portafolio web</h1>
+      <p class="ops-subtitle mb-0">
         Edita textos e imágenes de la landing pública
         <a href="{% url 'store:portfolio_public' %}" target="_blank" rel="noopener">/portafolio/</a>.
         El PDF es solo archivo interno (no se muestra en la web).
       </p>
     </div>
-    <a class="btn btn-outline-primary btn-sm" href="{% url 'store:portfolio_public' %}" target="_blank" rel="noopener">
-      <i class="bi bi-eye"></i> Ver landing
-    </a>
-  </div>
+    <div class="ops-head-actions">
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'store:portfolio_public' %}" target="_blank" rel="noopener">
+        <i class="bi bi-eye"></i> Ver landing
+      </a>
+    </div>
+  </header>
 
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
@@ -150,31 +170,31 @@
 
       <div class="d-flex flex-wrap gap-2 mt-3">
         {% if settings_obj.portfolio_hero_video %}
-        <form method="post" onsubmit="return confirm('¿Quitar video hero?');">
+        <form method="post" data-confirm="¿Quitar video hero?">
           {% csrf_token %}<input type="hidden" name="action" value="remove_hero_video">
           <button class="btn btn-outline-secondary btn-sm">Quitar video</button>
         </form>
         {% endif %}
         {% if settings_obj.portfolio_hero_image %}
-        <form method="post" onsubmit="return confirm('¿Quitar imagen hero?');">
+        <form method="post" data-confirm="¿Quitar imagen hero?">
           {% csrf_token %}<input type="hidden" name="action" value="remove_hero">
           <button class="btn btn-outline-secondary btn-sm">Quitar poster</button>
         </form>
         {% endif %}
         {% if settings_obj.portfolio_about_image %}
-        <form method="post" onsubmit="return confirm('¿Quitar imagen experiencia?');">
+        <form method="post" data-confirm="¿Quitar imagen experiencia?">
           {% csrf_token %}<input type="hidden" name="action" value="remove_about">
           <button class="btn btn-outline-secondary btn-sm">Quitar experiencia</button>
         </form>
         {% endif %}
         {% if has_cover %}
-        <form method="post" onsubmit="return confirm('¿Quitar miniatura OG?');">
+        <form method="post" data-confirm="¿Quitar miniatura OG?">
           {% csrf_token %}<input type="hidden" name="action" value="remove_cover">
           <button class="btn btn-outline-secondary btn-sm">Quitar OG</button>
         </form>
         {% endif %}
         {% if has_pdf %}
-        <form method="post" onsubmit="return confirm('¿Eliminar PDF interno?');">
+        <form method="post" data-confirm="¿Eliminar PDF interno?">
           {% csrf_token %}<input type="hidden" name="action" value="remove_pdf">
           <button class="btn btn-outline-danger btn-sm">Eliminar PDF</button>
         </form>
@@ -193,16 +213,34 @@
         <input type="hidden" name="action" value="add_package">
         <div class="row g-2">
           <div class="col-md-4">
+            <label class="form-label small mb-1">Título *</label>
             <input type="text" name="pkg_title" class="form-control form-control-sm" placeholder="Título *" required>
           </div>
           <div class="col-md-3">
-            <input type="text" name="pkg_price_label" class="form-control form-control-sm" placeholder="Desde $390.000">
+            <label class="form-label small mb-1">Precio total (COP)</label>
+            <input type="number" name="pkg_price_total" class="form-control form-control-sm"
+                   min="0" step="1" placeholder="390000">
           </div>
           <div class="col-md-3">
-            <input type="text" name="pkg_link_url" class="form-control form-control-sm" placeholder="/eventos/">
+            <label class="form-label small mb-1">Etiqueta (landing)</label>
+            <input type="text" name="pkg_price_label" class="form-control form-control-sm" placeholder="Desde $390.000">
           </div>
           <div class="col-md-2">
+            <label class="form-label small mb-1">Orden</label>
             <input type="number" name="pkg_sort_order" class="form-control form-control-sm" value="0" min="0" placeholder="Orden">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small mb-1">Tipo de máquina</label>
+            <select name="pkg_machine_id" class="form-select form-select-sm">
+              <option value="">Sin máquina</option>
+              {% for m in machine_options %}
+              <option value="{{ m.id }}">{{ m.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small mb-1">URL opcional</label>
+            <input type="text" name="pkg_link_url" class="form-control form-control-sm" placeholder="/eventos/">
           </div>
           <div class="col-12">
             <textarea name="pkg_description" class="form-control form-control-sm" rows="2" placeholder="Descripción corta"></textarea>
@@ -238,16 +276,34 @@
           <div class="col-md-10">
             <div class="row g-2">
               <div class="col-md-4">
+                <label class="form-label small mb-1">Título *</label>
                 <input type="text" name="pkg_title" class="form-control form-control-sm" value="{{ pkg.title }}" required>
               </div>
               <div class="col-md-3">
-                <input type="text" name="pkg_price_label" class="form-control form-control-sm" value="{{ pkg.price_label }}">
+                <label class="form-label small mb-1">Precio total (COP)</label>
+                <input type="number" name="pkg_price_total" class="form-control form-control-sm"
+                       min="0" step="1" value="{{ pkg.price_total|default_if_none:'' }}" placeholder="390000">
               </div>
               <div class="col-md-3">
-                <input type="text" name="pkg_link_url" class="form-control form-control-sm" value="{{ pkg.link_url }}">
+                <label class="form-label small mb-1">Etiqueta (landing)</label>
+                <input type="text" name="pkg_price_label" class="form-control form-control-sm" value="{{ pkg.price_label }}">
               </div>
               <div class="col-md-2">
+                <label class="form-label small mb-1">Orden</label>
                 <input type="number" name="pkg_sort_order" class="form-control form-control-sm" value="{{ pkg.sort_order }}" min="0">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small mb-1">Tipo de máquina</label>
+                <select name="pkg_machine_id" class="form-select form-select-sm">
+                  <option value="">Sin máquina</option>
+                  {% for m in machine_options %}
+                  <option value="{{ m.id }}" {% if pkg.machine_id == m.id %}selected{% endif %}>{{ m.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small mb-1">URL opcional</label>
+                <input type="text" name="pkg_link_url" class="form-control form-control-sm" value="{{ pkg.link_url }}">
               </div>
               <div class="col-12">
                 <textarea name="pkg_description" class="form-control form-control-sm" rows="2">{{ pkg.description }}</textarea>
@@ -268,7 +324,7 @@
           </div>
         </div>
       </form>
-      <form method="post" class="mb-3" onsubmit="return confirm('¿Eliminar paquete?');">
+      <form method="post" class="mb-3" data-confirm="¿Eliminar paquete?">
         {% csrf_token %}
         <input type="hidden" name="action" value="delete_package">
         <input type="hidden" name="pkg_id" value="{{ pkg.pk }}">
@@ -337,7 +393,7 @@
               <div class="d-flex gap-1">
                 <button type="submit" name="action" value="update_gallery" class="btn btn-sm btn-outline-primary">Guardar</button>
                 <button type="submit" name="action" value="delete_gallery" class="btn btn-sm btn-outline-danger"
-                        onclick="return confirm('¿Eliminar foto?');">Eliminar</button>
+                        data-confirm="¿Eliminar foto?">Eliminar</button>
               </div>
             </form>
           </div>
@@ -360,12 +416,20 @@
         <input type="hidden" name="action" value="add_addon">
         <div class="row g-2">
           <div class="col-md-4">
+            <label class="form-label small mb-1">Título *</label>
             <input type="text" name="addon_title" class="form-control form-control-sm" placeholder="Título *" required>
           </div>
           <div class="col-md-3">
+            <label class="form-label small mb-1">Precio total (COP)</label>
+            <input type="number" name="addon_price_total" class="form-control form-control-sm"
+                   min="0" step="1" placeholder="50000">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-1">Etiqueta (landing)</label>
             <input type="text" name="addon_price_label" class="form-control form-control-sm" placeholder="Desde $50.000">
           </div>
           <div class="col-md-2">
+            <label class="form-label small mb-1">Orden</label>
             <input type="number" name="addon_sort_order" class="form-control form-control-sm" value="0" min="0" placeholder="Orden">
           </div>
           <div class="col-md-3 d-flex align-items-center">
@@ -401,13 +465,21 @@
           </div>
           <div class="col-md-10">
             <div class="row g-2">
-              <div class="col-md-5">
+              <div class="col-md-4">
+                <label class="form-label small mb-1">Título *</label>
                 <input type="text" name="addon_title" class="form-control form-control-sm" value="{{ ad.title }}" required>
               </div>
-              <div class="col-md-4">
-                <input type="text" name="addon_price_label" class="form-control form-control-sm" value="{{ ad.price_label }}">
+              <div class="col-md-3">
+                <label class="form-label small mb-1">Precio total (COP)</label>
+                <input type="number" name="addon_price_total" class="form-control form-control-sm"
+                       min="0" step="1" value="{{ ad.price_total|default_if_none:'' }}" placeholder="50000">
               </div>
               <div class="col-md-3">
+                <label class="form-label small mb-1">Etiqueta (landing)</label>
+                <input type="text" name="addon_price_label" class="form-control form-control-sm" value="{{ ad.price_label }}">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small mb-1">Orden</label>
                 <input type="number" name="addon_sort_order" class="form-control form-control-sm" value="{{ ad.sort_order }}" min="0">
               </div>
               <div class="col-12">
@@ -429,7 +501,7 @@
           </div>
         </div>
       </form>
-      <form method="post" class="mb-3" onsubmit="return confirm('¿Eliminar adicional?');">
+      <form method="post" class="mb-3" data-confirm="¿Eliminar adicional?">
         {% csrf_token %}
         <input type="hidden" name="action" value="delete_addon">
         <input type="hidden" name="addon_id" value="{{ ad.pk }}">
@@ -443,22 +515,107 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script>
 (function () {
   var btn = document.getElementById('btnCopyPortfolioUrl');
   var input = document.getElementById('portfolioShareUrl');
-  if (!btn || !input) return;
-  btn.addEventListener('click', function () {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(input.value).then(function () {
-        btn.textContent = 'Copiado';
-        setTimeout(function () { btn.textContent = 'Copiar'; }, 1400);
-      });
-    } else {
-      input.select();
-      document.execCommand('copy');
+  if (btn && input) {
+    btn.addEventListener('click', function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(function () {
+          btn.textContent = 'Copiado';
+          setTimeout(function () { btn.textContent = 'Copiar'; }, 1400);
+        });
+      } else {
+        input.select();
+        document.execCommand('copy');
+      }
+    });
+  }
+
+  function csrfToken() {
+    var el = document.querySelector('[name=csrfmiddlewaretoken]');
+    return el ? el.value : '';
+  }
+
+  function toast(message, ok) {
+    var box = document.getElementById('pf-ajax-toast');
+    if (!box) return;
+    box.className = 'alert mb-0 show ' + (ok ? 'alert-success' : 'alert-danger');
+    box.textContent = message || (ok ? 'Guardado' : 'Error');
+    clearTimeout(box._timer);
+    box._timer = setTimeout(function () {
+      box.classList.remove('show');
+    }, 2800);
+  }
+
+  function submitAjax(form, submitter) {
+    var fd = new FormData(form);
+    if (submitter && submitter.name) {
+      fd.set(submitter.name, submitter.value);
     }
+    var action = fd.get('action') || (form.querySelector('[name=action]') || {}).value || '';
+    var confirmMsg = (submitter && submitter.getAttribute('data-confirm')) || form.getAttribute('data-confirm');
+    if (!confirmMsg && (String(action).indexOf('delete_') === 0 || String(action).indexOf('remove_') === 0)) {
+      confirmMsg = '¿Confirmas esta acción?';
+    }
+    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    form.classList.add('is-saving');
+    var submitBtn = submitter || form.querySelector('[type=submit]');
+    var prevText = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+    }
+    fetch(window.location.href, {
+      method: 'POST',
+      body: fd,
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRFToken': csrfToken(),
+      },
+      credentials: 'same-origin',
+    }).then(function (r) {
+      return r.json().then(function (data) {
+        return { status: r.status, data: data || {} };
+      }).catch(function () {
+        return { status: r.status, data: { ok: false, message: 'Respuesta inválida' } };
+      });
+    }).then(function (res) {
+      var ok = !!(res.data && res.data.ok);
+      toast(res.data.message || (ok ? 'Guardado' : 'No se pudo guardar'), ok);
+      if (ok && res.data.reload) {
+        window.location.reload();
+        return;
+      }
+      // Limpia inputs de archivo tras guardar sin recargar
+      if (ok) {
+        form.querySelectorAll('input[type=file]').forEach(function (f) { f.value = ''; });
+        if (action.indexOf('add_') === 0) {
+          form.reset();
+          var active = form.querySelector('[name$=_is_active]');
+          if (active) active.checked = true;
+        }
+      }
+    }).catch(function () {
+      toast('Error de red al guardar', false);
+    }).finally(function () {
+      form.classList.remove('is-saving');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = prevText;
+      }
+    });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    if (!form.querySelector('[name=action]')) return;
+    if (!document.querySelector('.pf-manage-page') || !form.closest('.pf-manage-page')) return;
+    e.preventDefault();
+    submitAjax(form, e.submitter);
   });
 })();
 </script>

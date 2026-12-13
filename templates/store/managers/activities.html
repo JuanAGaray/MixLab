@@ -1,15 +1,15 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}Actividades · MixLab Managers{% endblock %}
-{% block body_class %}mgr-body{% endblock %}
+{% block body_class %}ops-body mgr-body{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .mgr-body { background:#f1f5f9; }
   .mgr-wrap { max-width: 960px; margin: 0 auto; padding: 1rem .85rem 2rem; }
-  .mgr-nav-pills { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
-  .mgr-nav-pills a { text-decoration:none; font-weight:700; font-size:.82rem; padding:.4rem .75rem; border-radius:999px; background:#fff; color:#0f172a; border:1px solid #e2e8f0; }
-  .mgr-nav-pills a.active { background:#0F6FFF; color:#fff; border-color:#0F6FFF; }
+  .ops-subnav { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
+  .ops-subnav a { text-decoration:none; font-weight:700; font-size:.82rem; padding:.4rem .75rem; border-radius:999px; background:#fff; color:#0f172a; border:1px solid #e2e8f0; }
+  .ops-subnav a.active { background:#0F6FFF; color:#fff; border-color:#0F6FFF; }
   .mgr-card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; padding:1rem; }
   .mgr-filters select, .mgr-filters .form-select { font-size:.9rem; }
   .mgr-row { display:flex; gap:.75rem; padding:.85rem 0; border-bottom:1px solid #f1f5f9; }
@@ -18,15 +18,20 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="mgr-wrap">
-  <h1 class="h4 fw-bold">Actividades</h1>
-  <div class="mgr-nav-pills">
-    <a href="{% url 'store:managers_dashboard' %}">Dashboard</a>
+  <nav class="ops-subnav" aria-label="Managers">
+    <a href="{% url 'store:managers_dashboard' %}">Rueda mensual</a>
     <a class="active" href="{% url 'store:managers_activities' %}">Actividades</a>
     <a href="{% url 'store:managers_results' %}">Resultados</a>
-    <a href="{% url 'store:managers_admin' %}">Admin</a>
-  </div>
+    <a href="{% url 'store:managers_admin' %}">Administración</a>
+  </nav>
+  <header class="ops-page-head">
+    <div>
+      <h1 class="ops-title">Actividades</h1>
+      <p class="ops-subtitle">Consulta, filtra y registra el avance de las actividades asignadas.</p>
+    </div>
+  </header>
 
   <form method="get" class="mgr-card mgr-filters mb-3">
     <div class="row g-2 align-items-end">

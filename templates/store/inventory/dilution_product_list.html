@@ -1,21 +1,20 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Productos base - Calculadora - MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-5">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <header class="ops-page-head">
     <div>
-      <a href="{% url 'store:water_calculator' %}" class="btn btn-link btn-sm text-muted text-decoration-none p-0 mb-1">
-        <i class="bi bi-chevron-left"></i> Ver calculadora
-      </a>
-      <h2 class="h4 mb-0">Productos base — Calculadora de agua</h2>
-      <p class="text-muted small mb-0">Configura los productos y la proporción de dilución (en ML).</p>
+      <p class="ops-eyebrow">Inventario · Diluciones</p>
+      <h1 class="ops-title">Productos base</h1>
+      <p class="ops-subtitle">Configura los productos y la proporción usada por la calculadora de agua.</p>
     </div>
-    <a href="{% url 'store:dilution_product_create' %}" class="btn btn-primary">
-      <i class="bi bi-plus-lg me-1"></i> Nuevo producto base
-    </a>
-  </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:water_calculator' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-calculator"></i> Calculadora</a>
+      <a href="{% url 'store:dilution_product_create' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Nuevo producto base</a>
+    </div>
+  </header>
 
   <div class="card border-0 shadow-sm">
     <div class="table-responsive">

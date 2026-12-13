@@ -1,40 +1,24 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static store_tags %}
 
 {% block title %}Clientes - Manager{% endblock %}
 
-{% block extra_css %}
-<style>
-.clients-table td, .clients-table th { vertical-align: middle !important; }
-.clients-table tbody tr { position: relative; }
-.clients-table tbody tr .row-actions {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.25rem;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.15s ease;
-}
-.clients-table tbody tr:hover .row-actions {
-    opacity: 1;
-    pointer-events: auto;
-}
-.clients-table .row-actions .btn { padding: 0.2rem 0.4rem; font-size: 0.8rem; }
-</style>
-{% endblock %}
+{% block operations_content %}
+<div class="container">
+    <header class="ops-page-head">
+        <div>
+            <p class="ops-eyebrow">Relaciones comerciales</p>
+            <h1 class="ops-title">Clientes</h1>
+            <p class="ops-subtitle">Personas y empresas con cuenta en MixLab.</p>
+        </div>
+        <div class="ops-head-actions">
+            <a href="{% url 'store:client_create' %}" class="btn btn-sm btn-primary">
+                <i class="bi bi-plus"></i> Nuevo cliente
+            </a>
+        </div>
+    </header>
 
-{% block content %}
-<div class="container my-5">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="h5 mb-0 fw-normal text-muted">Clientes</h2>
-        <a href="{% url 'store:client_create' %}" class="btn btn-sm btn-primary">
-            <i class="bi bi-plus"></i> Nuevo cliente
-        </a>
-    </div>
-
-    <!-- Filtros -->
-    <div class="card border-0 shadow-sm mb-3">
+    <div class="card ops-card ops-filter-card mb-3">
         <div class="card-body py-3">
             <form method="get" action="{% url 'store:client_list' %}" class="row g-3 align-items-end flex-wrap">
                 <div class="col-12 col-md-6 col-lg-3">
@@ -68,7 +52,7 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm">
+    <div class="card ops-card">
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover mb-0 clients-table">

@@ -1,16 +1,17 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Máquinas por departamento{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <section class="container py-4" style="max-width: 760px;">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <header class="ops-page-head">
     <div>
-      <h1 class="h3 mb-1">Máquinas por departamento</h1>
-      <p class="text-muted mb-0">El servicio se trabaja en Bolívar y Atlántico. Esta cantidad es la que n8n consulta para una fecha. Un evento agendado o confirmado en ese departamento ocupa una máquina ese día, o las que tenga asignadas.</p>
+      <p class="ops-eyebrow">Capacidad operativa</p>
+      <h1 class="ops-title">Máquinas por departamento</h1>
+      <p class="ops-subtitle">Define la disponibilidad que consulta la agenda para Bolívar y Atlántico.</p>
     </div>
-    <a class="btn btn-outline-dark btn-sm" href="{% url 'store:inventory_dashboard' %}">Inventario</a>
-  </div>
+    <div class="ops-head-actions"><a class="btn btn-outline-secondary btn-sm" href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-arrow-left"></i> Inventario</a></div>
+  </header>
 
   {% for row in rows %}
   <form method="post" class="card border-0 shadow-sm mb-3">

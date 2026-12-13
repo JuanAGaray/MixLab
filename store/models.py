@@ -3143,12 +3143,29 @@ class PortfolioPackage(models.Model):
 
     title = models.CharField(max_length=160, verbose_name='Título')
     description = models.TextField(blank=True, default='', verbose_name='Descripción')
+    machine = models.ForeignKey(
+        'Product',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='portfolio_packages',
+        verbose_name='Tipo de máquina',
+        help_text='Granizadora / máquina asociada al paquete.',
+    )
+    price_total = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Precio total',
+        help_text='Monto numérico COP del paquete (se usa en cotización).',
+    )
     price_label = models.CharField(
         max_length=80,
         blank=True,
         default='',
         verbose_name='Etiqueta de precio',
-        help_text='Ej: Desde $390.000',
+        help_text='Ej: Desde $390.000 (texto visible en la landing).',
     )
     image = models.ImageField(
         upload_to='portfolio/packages/',
@@ -3214,12 +3231,20 @@ class PortfolioAddon(models.Model):
 
     title = models.CharField(max_length=160, verbose_name='Título')
     description = models.TextField(blank=True, default='', verbose_name='Descripción')
+    price_total = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Precio total',
+        help_text='Monto numérico COP del adicional (se usa en cotización).',
+    )
     price_label = models.CharField(
         max_length=80,
         blank=True,
         default='',
         verbose_name='Etiqueta de precio',
-        help_text='Ej: Desde $50.000 · Consultar',
+        help_text='Ej: Desde $50.000 · Consultar (texto visible en la landing).',
     )
     image = models.ImageField(
         upload_to='portfolio/addons/',

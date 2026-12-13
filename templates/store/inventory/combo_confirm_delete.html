@@ -1,12 +1,18 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Eliminar combo · {{ combo.name }} - MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-5" style="max-width: 560px;">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Acción irreversible</p>
+      <h1 class="ops-title">Eliminar combo</h1>
+      <p class="ops-subtitle">Revisa el paquete antes de confirmar su eliminación.</p>
+    </div>
+  </header>
   <div class="card border-0 shadow-sm">
     <div class="card-body p-4">
-      <h1 class="h5 fw-bold">Eliminar combo</h1>
       <p class="mb-3">
         ¿Seguro que quieres eliminar el combo <strong>{{ combo.name }}</strong>?
         Esta acción no se puede deshacer.

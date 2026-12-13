@@ -1,21 +1,25 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load store_tags %}
 
 {% block title %}Agendar COT-{{ quote.id }} · MixLab{% endblock %}
 
-{% block content %}
-<div class="container my-4" style="max-width: 640px;">
+{% block operations_content %}
+<div style="max-width: 720px;">
+  <div class="ops-page-head mb-4">
+    <div>
   <a href="{% url 'store:quotation_detail' quotation_id=quote.id %}" class="text-decoration-none small text-muted">
     <i class="bi bi-arrow-left"></i> Volver a COT-{{ quote.id }}
   </a>
-
-  <h1 class="h4 fw-bold mt-2 mb-1">Agendar desde cotización</h1>
-  <p class="text-muted small mb-3">
-    Vincula COT-{{ quote.id }} al calendario de un combo.
+      <div class="ops-eyebrow mt-2">Portafolio de eventos</div>
+      <h1 class="ops-title">Agendar desde cotización</h1>
+      <p class="ops-subtitle">
+    Vincula COT-{{ quote.id }} a la agenda del Portafolio de eventos.
     No se crea otra cotización: se usa esta misma.
-  </p>
+      </p>
+    </div>
+  </div>
 
-  <div class="card border-0 shadow-sm mb-3">
+  <div class="card ops-card mb-3">
     <div class="card-body">
       <div class="small text-muted">Cliente</div>
       <div class="fw-semibold">{{ client_name }}</div>
@@ -24,6 +28,11 @@
       {% endif %}
       <div class="small text-muted mt-2">Total cotización</div>
       <div class="fw-bold">{{ quote.total|pesos_colombianos }}</div>
+      <div class="small text-muted mt-3">Agenda destino</div>
+      <div class="fw-semibold">
+        <i class="bi bi-calendar3"></i> Portafolio de eventos
+        {% if portfolio_combo %}<span class="text-muted fw-normal">({{ portfolio_combo.name }})</span>{% endif %}
+      </div>
     </div>
   </div>
 
@@ -31,23 +40,10 @@
   <div class="alert alert-danger py-2">{{ form_error }}</div>
   {% endif %}
 
-  <div class="card border-0 shadow-sm">
+  <div class="card ops-card">
     <div class="card-body">
       <form method="post" novalidate>
         {% csrf_token %}
-
-        <div class="mb-3">
-          <label class="form-label fw-semibold" for="combo_id">Combo / calendario *</label>
-          <select class="form-select" id="combo_id" name="combo_id" required>
-            <option value="">Selecciona un combo…</option>
-            {% for c in combos %}
-            <option value="{{ c.id }}" {% if selected_combo_id == c.id %}selected{% endif %}>
-              {{ c.name }}
-            </option>
-            {% endfor %}
-          </select>
-          <div class="form-text">El evento aparecerá en la agenda de ese combo.</div>
-        </div>
 
         <div class="row g-3">
           <div class="col-sm-6">

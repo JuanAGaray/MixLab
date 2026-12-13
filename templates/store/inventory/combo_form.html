@@ -1,9 +1,9 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load store_tags %}
 
 {% block title %}{% if is_edit %}Editar combo{% else %}Nuevo combo{% endif %} - MixLab{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .combo-card {
     background: #fff;
@@ -54,17 +54,18 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4" style="max-width: 920px;">
-  <a href="{% url 'store:inventory_dashboard' %}#combos" class="text-decoration-none small text-muted">
-    <i class="bi bi-arrow-left"></i> Volver a inventario
-  </a>
-  <h1 class="h4 fw-bold mt-2 mb-1">
-    {% if is_edit %}Editar combo{% else %}Nuevo combo de alquiler{% endif %}
-  </h1>
-  <p class="text-muted">
-    Arma un paquete (ideal para eventos) con máquinas del inventario y extras con costo propio.
-  </p>
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Portafolio de eventos</p>
+      <h1 class="ops-title">{% if is_edit %}Editar combo{% else %}Nuevo combo de alquiler{% endif %}</h1>
+      <p class="ops-subtitle">Arma un paquete para eventos con máquinas del inventario y extras con costo propio.</p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:inventory_dashboard' %}#combos" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Inventario</a>
+    </div>
+  </header>
 
   <form method="post" enctype="multipart/form-data" id="combo-form">
     {% csrf_token %}

@@ -1,30 +1,35 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}Admin Managers · MixLab{% endblock %}
-{% block body_class %}mgr-body{% endblock %}
+{% block body_class %}ops-body mgr-body{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .mgr-body { background:#f1f5f9; }
   .mgr-wrap { max-width: 1000px; margin: 0 auto; padding: 1rem .85rem 2.5rem; }
-  .mgr-nav-pills { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
-  .mgr-nav-pills a { text-decoration:none; font-weight:700; font-size:.82rem; padding:.4rem .75rem; border-radius:999px; background:#fff; color:#0f172a; border:1px solid #e2e8f0; }
-  .mgr-nav-pills a.active { background:#0F6FFF; color:#fff; border-color:#0F6FFF; }
+  .ops-subnav { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
+  .ops-subnav a { text-decoration:none; font-weight:700; font-size:.82rem; padding:.4rem .75rem; border-radius:999px; background:#fff; color:#0f172a; border:1px solid #e2e8f0; }
+  .ops-subnav a.active { background:#0F6FFF; color:#fff; border-color:#0F6FFF; }
   .mgr-card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; padding:1.1rem; margin-bottom:1rem; }
   .mgr-card h2 { font-size:1rem; font-weight:800; margin-bottom:.75rem; }
   .tpl-row { border-bottom:1px solid #f1f5f9; padding:.75rem 0; }
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="mgr-wrap">
-  <h1 class="h4 fw-bold">Admin · MixLab Managers</h1>
-  <div class="mgr-nav-pills">
-    <a href="{% url 'store:managers_dashboard' %}">Dashboard</a>
+  <nav class="ops-subnav" aria-label="Managers">
+    <a href="{% url 'store:managers_dashboard' %}">Rueda mensual</a>
     <a href="{% url 'store:managers_activities' %}">Actividades</a>
     <a href="{% url 'store:managers_results' %}">Resultados</a>
-    <a class="active" href="{% url 'store:managers_admin' %}">Admin</a>
-  </div>
+    <a class="active" href="{% url 'store:managers_admin' %}">Administración</a>
+  </nav>
+  <header class="ops-page-head">
+    <div>
+      <h1 class="ops-title">Administración de managers</h1>
+      <p class="ops-subtitle">Configura metas, decisiones, actividades y ajustes auditables.</p>
+    </div>
+  </header>
 
   {% if seed_hint %}
   <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2">

@@ -1,24 +1,24 @@
-{% extends 'base.html' %}
-{% load store_tags %}
+{% extends 'store/operations_base.html' %}
+{% load static store_tags %}
 
 {% block title %}Gastos y pagos · Manager{% endblock %}
 
-{% block content %}
-<div class="container my-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+{% block operations_content %}
+<div class="container">
+  <header class="ops-page-head">
     <div>
-      <h2 class="h4 mb-1">Gastos y pagos</h2>
-      <p class="text-muted small mb-0">
-        <strong>Pagos</strong> = total cancelado en cotizaciones (abonos).
-        <strong>Gastos</strong> = movimientos manuales de caja.
-      </p>
+      <p class="ops-eyebrow">Control financiero</p>
+      <h1 class="ops-title">Gastos y pagos</h1>
+      <p class="ops-subtitle">Los pagos son abonos de cotizaciones. Los gastos son movimientos manuales de caja.</p>
     </div>
-    <a href="{% url 'store:site_settings_edit' %}" class="btn btn-sm btn-outline-secondary rounded-pill">
-      Configurar WhatsApp n8n
-    </a>
-  </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:site_settings_edit' %}" class="btn btn-sm btn-outline-secondary">
+        Configurar WhatsApp n8n
+      </a>
+    </div>
+  </header>
 
-  <div class="alert alert-light border small mb-4">
+  <div class="card ops-card small mb-4 p-3">
     <strong>Fórmula:</strong>
     Ingresos = abonos de cotizaciones
     {% if total_pagos_manuales %} + otros ingresos manuales{% endif %}
@@ -29,11 +29,11 @@
 
   <div class="row g-3 mb-4">
     <div class="col-md-4">
-      <div class="card border-0 shadow-sm h-100">
+      <div class="card ops-card ops-stat h-100">
         <div class="card-body">
-          <div class="small text-muted text-uppercase fw-bold">Pagos (cotizaciones)</div>
-          <div class="fs-4 fw-bold text-success">{{ total_pagos|pesos_colombianos }}</div>
-          <div class="small text-muted">Suma de abonos registrados en COT</div>
+          <div class="ops-stat-label">Pagos (cotizaciones)</div>
+          <div class="ops-stat-value">{{ total_pagos|pesos_colombianos }}</div>
+          <div class="ops-stat-hint">Suma de abonos registrados en COT</div>
           {% if total_pagos_manuales %}
           <div class="small text-muted mt-1">
             + otros ingresos: {{ total_pagos_manuales|pesos_colombianos }}
@@ -43,22 +43,22 @@
       </div>
     </div>
     <div class="col-md-4">
-      <div class="card border-0 shadow-sm h-100">
+      <div class="card ops-card ops-stat h-100">
         <div class="card-body">
-          <div class="small text-muted text-uppercase fw-bold">Total gastos</div>
-          <div class="fs-4 fw-bold text-danger">{{ total_gastos|pesos_colombianos }}</div>
-          <div class="small text-muted">Registros manuales de egreso</div>
+          <div class="ops-stat-label">Total gastos</div>
+          <div class="ops-stat-value text-danger">{{ total_gastos|pesos_colombianos }}</div>
+          <div class="ops-stat-hint">Registros manuales de egreso</div>
         </div>
       </div>
     </div>
     <div class="col-md-4">
-      <div class="card border-0 shadow-sm h-100">
+      <div class="card ops-card ops-stat h-100">
         <div class="card-body">
-          <div class="small text-muted text-uppercase fw-bold">Balance</div>
-          <div class="fs-4 fw-bold {% if balance >= 0 %}text-primary{% else %}text-danger{% endif %}">
+          <div class="ops-stat-label">Balance</div>
+          <div class="ops-stat-value">
             {{ balance|pesos_colombianos }}
           </div>
-          <div class="small text-muted">Ingresos − gastos</div>
+          <div class="ops-stat-hint">Ingresos − gastos</div>
         </div>
       </div>
     </div>
@@ -66,7 +66,7 @@
 
   <div class="row g-4">
     <div class="col-lg-4">
-      <div class="card border-0 shadow-sm">
+      <div class="card ops-card">
         <div class="card-body">
           <h3 class="h6 text-uppercase text-muted mb-1">Registrar gasto</h3>
           <p class="small text-muted mb-3">
@@ -130,7 +130,7 @@
     </div>
 
     <div class="col-lg-8">
-      <div class="card border-0 shadow-sm mb-3">
+      <div class="card ops-card ops-filter-card mb-3">
         <div class="card-body py-3">
           <form method="get" class="row g-2 align-items-end">
             <div class="col-md-5">
@@ -153,7 +153,7 @@
         </div>
       </div>
 
-      <div class="card border-0 shadow-sm">
+      <div class="card ops-card">
         <div class="table-responsive">
           <table class="table table-hover mb-0 align-middle">
             <thead class="small text-muted">

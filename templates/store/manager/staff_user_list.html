@@ -1,35 +1,24 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static store_tags %}
 
 {% block title %}Personal · Manager{% endblock %}
 
-{% block extra_css %}
-<style>
-  .staff-avatar {
-    width: 42px; height: 42px; border-radius: 50%; object-fit: cover;
-    border: 2px solid #e2e8f0; background: #f8fafc;
-  }
-  .staff-avatar-fallback {
-    width: 42px; height: 42px; border-radius: 50%;
-    display:inline-flex; align-items:center; justify-content:center;
-    background:#0f172a; color:#fff; font-weight:700; font-size:.85rem;
-  }
-</style>
-{% endblock %}
-
-{% block content %}
-<div class="container my-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+{% block operations_content %}
+<div class="container">
+  <header class="ops-page-head">
     <div>
-      <h2 class="h4 mb-1">Personal del equipo</h2>
-      <p class="text-muted small mb-0">Crea vendedores o administradores, edita perfiles y el nombre de la empresa.</p>
+      <p class="ops-eyebrow">Administración de accesos</p>
+      <h1 class="ops-title">Personal del equipo</h1>
+      <p class="ops-subtitle">Crea vendedores o administradores, edita perfiles y el nombre de la empresa.</p>
     </div>
-    <a href="{% url 'store:staff_user_create' %}" class="btn btn-primary btn-sm rounded-pill fw-semibold">
-      <i class="bi bi-person-plus"></i> Nuevo usuario
-    </a>
-  </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:staff_user_create' %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-person-plus"></i> Nuevo usuario
+      </a>
+    </div>
+  </header>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="card ops-card mb-4">
     <div class="card-body">
       <h3 class="h6 fw-bold text-uppercase text-muted mb-3">Nombre de la empresa</h3>
       <form method="post" class="row g-2 align-items-end">
@@ -49,7 +38,7 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm mb-3">
+  <div class="card ops-card ops-filter-card mb-3">
     <div class="card-body py-3">
       <form method="get" class="row g-2 align-items-end">
         <div class="col-md-5">
@@ -72,7 +61,7 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm">
+  <div class="card ops-card">
     <div class="table-responsive">
       <table class="table table-hover mb-0 align-middle">
         <thead class="small text-muted">
@@ -90,9 +79,9 @@
           <tr>
             <td style="width:56px;">
               {% if u.profile.avatar %}
-              <img src="{{ u.profile.avatar.url }}" alt="" class="staff-avatar">
+              <img src="{{ u.profile.avatar.url }}" alt="" class="rounded-circle object-fit-cover" style="width:40px;height:40px;">
               {% else %}
-              <span class="staff-avatar-fallback">{{ u|initials }}</span>
+              <span class="rounded-circle bg-light border d-inline-flex align-items-center justify-content-center fw-bold" style="width:40px;height:40px;">{{ u|initials }}</span>
               {% endif %}
             </td>
             <td>

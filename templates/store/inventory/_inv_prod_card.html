@@ -1,0 +1,81 @@
+{% load store_tags %}
+<article class="inv-prod-card{% if not product.available %} is-inactive{% endif %}" data-product-id="{{ product.id }}">
+  {% if product.image %}
+  <img class="inv-prod-media" src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy">
+  {% else %}
+  <div class="inv-prod-media is-empty"><i class="bi bi-image"></i></div>
+  {% endif %}
+  <div class="inv-prod-body">
+    <h5 class="inv-prod-name">
+      <a href="{% url 'store:inventory_detail' product.id %}">{{ product.name }}</a>
+    </h5>
+    <div class="inv-prod-meta">
+      {% if show_type %}
+      <span class="inv-prod-chip">{{ product.get_product_type_display }}</span>
+      {% endif %}
+      {% if product.stock < 5 %}
+      <span class="inv-prod-chip is-stock-low">Stock {{ product.stock }}</span>
+      {% else %}
+      <span class="inv-prod-chip is-stock-ok">Stock {{ product.stock }}</span>
+      {% endif %}
+      {% if not product.available %}
+      <span class="inv-prod-chip inv-chip-inactive">Inactivo</span>
+      {% endif %}
+    </div>
+    <div class="inv-prod-prices">
+      <div class="inv-prod-price-box">
+        <span>Costo</span>
+        <strong>
+          {% if product.is_rental %}—{% else %}{{ product.purchase_cost|pesos_colombianos }}{% endif %}
+        </strong>
+      </div>
+      <div class="inv-prod-price-box">
+        <span>Venta</span>
+        <strong>
+          {% if product.is_rental %}
+            {% with tariffs=product.rental_prices.all %}
+              {% if tariffs %}{{ tariffs.0.price|pesos_colombianos }}{% else %}Sin tarifas{% endif %}
+            {% endwith %}
+          {% elif product.has_discount %}
+            {{ product.promotional_price|pesos_colombianos }}
+          {% else %}
+            {{ product.price|pesos_colombianos }}
+          {% endif %}
+        </strong>
+      </div>
+    </div>
+    <div class="inv-prod-foot">
+      <div class="form-check form-switch mb-0 m-0">
+        <input class="form-check-input inv-toggle-available"
+               type="checkbox"
+               {% if product.available %}checked{% endif %}
+               data-toggle-url="{% url 'store:inventory_toggle_available' product.id %}"
+               title="Activar/Desactivar">
+      </div>
+      <div class="inv-prod-actions">
+        <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
+        <button type="button"
+                class="btn btn-sm"
+                title="Modificar"
+                data-bs-toggle="modal"
+                data-bs-target="#invQuickEditProductModal"
+                data-edit-url="{% url 'store:inventory_quick_edit_product' product.id %}"
+                data-full-edit-url="{% url 'store:inventory_edit' product.id %}"
+                data-product-id="{{ product.id }}">
+          <i class="bi bi-pencil"></i>
+        </button>
+        <a href="{% url 'store:inventory_duplicate' product.id %}" class="btn btn-sm" title="Duplicar"><i class="bi bi-copy"></i></a>
+        <button type="button"
+                class="btn btn-sm text-danger"
+                title="Eliminar"
+                data-bs-toggle="modal"
+                data-bs-target="#invDeleteProductModal"
+                data-delete-url="{% url 'store:inventory_delete' product.id %}"
+                data-product-id="{{ product.id }}"
+                data-product-name="{{ product.name }}">
+          <i class="bi bi-trash"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</article>

@@ -1,11 +1,15 @@
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-  <div class="fw-semibold mb-0">Detalle por día · {{ cal_month_label }}</div>
-  <div class="small text-muted">Hoy y futuros · pasados solo si deben</div>
+<div class="combo-day-list-head">
+  <div>
+    <div class="fw-semibold">Detalle por día · {{ cal_month_label }}</div>
+    <div class="small text-muted">Abre un día para consultar sus eventos y herramientas.</div>
+  </div>
+  <span class="small text-muted">Hoy, futuros y saldos pendientes</span>
 </div>
 
 {% for row in month_event_rows %}
-<div class="day-block {% if row.is_past_day %}is-past{% endif %} {% if row.is_past_day and row.has_open_debt %}border-warning{% endif %}" id="dia-{{ row.date|date:'Y-m-d' }}">
-  <div class="day-title d-flex flex-wrap align-items-center justify-content-between gap-2">
+<details class="day-block {% if row.is_past_day %}is-past{% endif %} {% if row.is_past_day and row.has_open_debt %}border-warning{% endif %}"
+         id="dia-{{ row.date|date:'Y-m-d' }}"{% if row.date == today %} open{% endif %}>
+  <summary class="day-summary">
     <span>
       {{ row.date|date:"l d/m/Y" }}
       <span class="badge text-bg-light text-dark border ms-1">{{ row.bookings|length }}</span>
@@ -15,7 +19,16 @@
       <span class="badge text-bg-primary ms-1">Hoy</span>
       {% endif %}
     </span>
-    <span class="d-flex flex-wrap gap-1">
+    <span class="day-summary-metrics">
+      <span class="text-success">Abonado ${{ row.day_paid|floatformat:0 }}</span>
+      <span class="{% if row.day_remaining %}text-danger{% else %}text-muted{% endif %}">Deben ${{ row.day_remaining|floatformat:0 }}</span>
+      <i class="bi bi-chevron-down day-summary-chevron" aria-hidden="true"></i>
+    </span>
+  </summary>
+  <div class="day-content">
+    <div class="day-toolbar">
+      <span class="small text-muted">Total del día: <strong>${{ row.day_total|floatformat:0 }}</strong></span>
+      <span class="d-flex flex-wrap gap-1">
       <a class="btn btn-sm btn-outline-primary"
          href="{% url 'store:inventory_combo_day_summary_pdf' combo.id %}?date={{ row.date|date:'Y-m-d' }}&download=1"
          target="_blank"
@@ -28,13 +41,8 @@
          title="Ver la hoja del día por departamento">
         <i class="bi bi-table"></i> Hoja por departamento
       </a>
-    </span>
-  </div>
-  <div class="small mb-2 px-1">
-    <span class="text-success me-2">Abonado día: ${{ row.day_paid|floatformat:0 }}</span>
-    <span class="text-danger fw-semibold">Deben el día: ${{ row.day_remaining|floatformat:0 }}</span>
-    <span class="text-muted ms-2">Total: ${{ row.day_total|floatformat:0 }}</span>
-  </div>
+      </span>
+    </div>
   {% for item in row.bookings %}
   {% with b=item.booking %}
   <div class="event-row {% if item.is_past %}is-past{% endif %}{% if not item.pay_paid %} needs-confirm{% endif %}">
@@ -97,7 +105,8 @@
   </div>
   {% endwith %}
   {% endfor %}
-</div>
+  </div>
+</details>
 {% empty %}
 <div class="text-muted small mb-3">No hay eventos pendientes en este mes (hoy, futuros o con saldo).</div>
 {% endfor %}

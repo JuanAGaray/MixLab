@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 {% load store_tags %}
 
 {% block title %}{{ product.name }} - Inventario - Frozz{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
 /* Evitar que las cards se extiendan con height: 100% */
 .inventory-detail .card {
@@ -21,11 +21,12 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-5 inventory-detail">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <header class="ops-page-head">
         <div>
-            <h3 class="h4 mb-1">{{ product.name }}</h3>
+            <p class="ops-eyebrow">Detalle de producto</p>
+            <h1 class="ops-title">{{ product.name }}</h1>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
                     <li class="breadcrumb-item"><a href="{% url 'store:inventory_dashboard' %}">Inventario</a></li>
@@ -34,8 +35,8 @@
                 </ol>
             </nav>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-outline-primary btn-sm">
+        <div class="ops-head-actions">
+            <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-primary btn-sm">
                 <i class="bi bi-pencil me-1"></i>
                 Editar
             </a>
@@ -44,7 +45,7 @@
                 Volver
             </a>
         </div>
-    </div>
+    </header>
 
     <div class="row g-4">
         <!-- Columna izquierda: imagen e info -->

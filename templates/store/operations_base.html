@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static store_tags %}
+
+{% block body_class %}ops-body{% endblock %}
+{% block site_chrome %}{% endblock %}
+{% block site_footer %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/operations.css' %}">
+{% block ops_extra_css %}{% endblock %}
+{% endblock %}
+
+{% block content %}
+<div class="ops-shell">
+  {% include "store/partials/operations_sidebar.html" %}
+  <div class="ops-stage">
+    <header class="ops-mobilebar">
+      <button class="ops-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#opsMobileNav" aria-controls="opsMobileNav" aria-label="Abrir navegación">
+        <i class="bi bi-list"></i>
+      </button>
+      <a class="ops-mobile-brand" href="{% url 'store:managers_dashboard' %}">
+        <img src="{% static 'img/IsoLogo.png' %}" alt="" width="24" height="24">
+        <span>MixLab Operaciones</span>
+      </a>
+      <a class="ops-mobile-home" href="{% url 'store:home' %}" aria-label="Ir al inicio"><i class="bi bi-house"></i></a>
+    </header>
+    <main class="ops-content">
+      {% block operations_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% block ops_extra_js %}{% endblock %}
+{% endblock %}

@@ -7,52 +7,42 @@
   <style>
     @page {
       size: A4;
-      margin: 12mm 11mm 12mm 11mm;
+      margin: 14mm 12mm 16mm 12mm;
     }
 
     * { box-sizing: border-box; }
 
     body {
-      font-family: Helvetica, Arial, sans-serif;
-      font-size: 10.5px;
-      line-height: 1.35;
-      color: #0f172a;
+      font-family: Helvetica, Arial, DejaVu Sans, sans-serif;
+      font-size: 10px;
+      line-height: 1.4;
+      color: #1e293b;
       margin: 0;
       padding: 0;
       background: #fff;
     }
 
-    .page {
-      position: relative;
-    }
+    .page { position: relative; }
+    .page-content { position: relative; z-index: 1; }
 
     .watermark-paid {
       position: fixed;
-      top: 36%;
-      left: 10%;
-      width: 80%;
+      top: 38%;
+      left: 12%;
+      width: 76%;
       text-align: center;
-      font-size: 58px;
+      font-size: 52px;
       font-weight: 900;
-      letter-spacing: 1px;
-      color: #16a34a;
-      opacity: 0.15;
+      letter-spacing: 2px;
+      color: #059669;
+      opacity: 0.12;
       z-index: 0;
-      border: 5px solid #16a34a;
-      padding: 16px 8px;
+      border: 4px solid #059669;
+      padding: 14px 8px;
       text-transform: uppercase;
     }
 
-    .page-content {
-      position: relative;
-      z-index: 1;
-    }
-
-    .no-print {
-      margin: 0 0 10px;
-      text-align: right;
-    }
-
+    .no-print { margin: 0 0 10px; text-align: right; }
     .btn-print {
       display: inline-block;
       padding: 8px 12px;
@@ -68,391 +58,338 @@
     table { width: 100%; border-collapse: collapse; }
     td, th { vertical-align: top; }
 
-    /* Letterhead compacto y formal */
-    .letterhead {
+    /* —— Header —— */
+    .header {
       width: 100%;
-      margin-bottom: 8px;
-      border-bottom: 2px solid #0f172a;
+      margin-bottom: 14px;
+      border-bottom: 1.5px solid #e2e8f0;
     }
-
-    .letterhead td {
-      padding: 0 0 8px 0;
-      border: 0;
-      vertical-align: middle;
-    }
-
-    .logo {
-      width: 78px;
-      height: auto;
-      display: block;
-    }
-
-    .brand-line {
-      margin: 2px 0 0;
-      font-size: 9px;
-      color: #475569;
-      font-weight: 600;
-      letter-spacing: 0;
-    }
-
-    .doc-block {
-      text-align: right;
-    }
-
-    .doc-kicker {
-      margin: 0;
-      font-size: 9px;
-      letter-spacing: 1px;
-      text-transform: uppercase;
+    .header td { padding: 0 0 12px 0; border: 0; vertical-align: middle; }
+    .logo { width: 92px; height: auto; display: block; }
+    .brand-sub {
+      margin: 4px 0 0;
+      font-size: 8.5px;
       color: #64748b;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
       font-weight: 700;
     }
-
-    .doc-title {
-      margin: 1px 0 0;
-      font-size: 18px;
+    .doc-block { text-align: right; }
+    .doc-badge {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      padding: 2px 8px;
+      font-size: 8px;
       font-weight: 800;
-      letter-spacing: 0;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .doc-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
       color: #0f172a;
-      line-height: 1.15;
+      letter-spacing: -0.3px;
+      line-height: 1.1;
     }
-
     .doc-validity {
-      margin: 3px 0 0;
+      margin: 4px 0 0;
       font-size: 9px;
-      color: #334155;
-      font-weight: 700;
+      color: #64748b;
+      font-weight: 600;
     }
 
-    /* Meta strip compacta */
+    /* —— Meta row —— */
     .meta {
       width: 100%;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       background: #f8fafc;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e2e8f0;
     }
-
     .meta td {
-      padding: 6px 9px;
+      padding: 8px 10px;
       border: 0;
       width: 33.33%;
+      border-right: 1px solid #e2e8f0;
     }
-
+    .meta td:last-child { border-right: 0; }
     .meta-label {
       display: block;
-      font-size: 8px;
-      letter-spacing: 0;
+      font-size: 7.5px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
-      color: #64748b;
+      color: #94a3b8;
       font-weight: 700;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
     }
-
     .meta-value {
       display: block;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #0f172a;
     }
 
-    .section-title {
-      margin: 0 0 5px;
-      font-size: 9px;
-      letter-spacing: 0;
-      text-transform: uppercase;
-      color: #0f172a;
-      font-weight: 800;
-    }
-
+    /* —— Cards —— */
     .card {
       width: 100%;
-      border: 1px solid #cbd5e1;
-      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 12px;
       background: #fff;
     }
-
     .card-head {
       background: #0f172a;
-      padding: 5px 9px;
-      border-bottom: 0;
-      font-size: 9px;
-      letter-spacing: 0;
+      padding: 6px 10px;
+      font-size: 8.5px;
+      letter-spacing: 0.7px;
       text-transform: uppercase;
       font-weight: 800;
-      color: #ffffff;
+      color: #fff;
     }
-
-    .card-body { padding: 8px 9px; }
+    .card-body { padding: 10px; }
 
     .client-grid td {
       width: 50%;
-      padding: 2px 10px 2px 0;
+      padding: 3px 12px 3px 0;
       border: 0;
     }
-
     .field-label {
       display: block;
-      font-size: 8px;
-      color: #64748b;
+      font-size: 7.5px;
+      color: #94a3b8;
       text-transform: uppercase;
-      letter-spacing: 0;
+      letter-spacing: 0.5px;
       font-weight: 700;
       margin-bottom: 1px;
     }
-
     .field-value {
       display: block;
-      font-size: 11px;
+      font-size: 10.5px;
       color: #0f172a;
       font-weight: 700;
     }
-
     .notes {
-      margin-top: 6px;
-      padding-top: 6px;
-      border-top: 1px solid #e2e8f0;
-      font-size: 10px;
-      color: #334155;
+      margin-top: 8px;
+      padding: 7px 9px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      font-size: 9.5px;
+      color: #166534;
+      font-weight: 600;
     }
 
-    /* Products */
+    .section-label {
+      margin: 2px 0 6px;
+      font-size: 8.5px;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: #64748b;
+      font-weight: 800;
+    }
+
+    /* —— Items —— */
     .items thead th {
       background: #0f172a;
-      color: #ffffff;
-      font-size: 8.5px;
-      letter-spacing: 0;
+      color: #fff;
+      font-size: 8px;
+      letter-spacing: 0.5px;
       text-transform: uppercase;
       font-weight: 800;
-      padding: 6px 7px;
+      padding: 7px 8px;
       border: 0;
       text-align: left;
     }
-
     .items thead th.right { text-align: right; }
-
     .items tbody td {
-      padding: 6px 7px;
-      border-bottom: 1px solid #e2e8f0;
+      padding: 8px;
+      border-bottom: 1px solid #f1f5f9;
       vertical-align: middle;
-      color: #0f172a;
+      color: #1e293b;
+      background: #fff;
     }
+    .items tbody tr:nth-child(even) td { background: #fafbfc; }
 
     .thumb {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       object-fit: cover;
-      border: 1px solid #cbd5e1;
-      border-radius: 3px;
+      border: 1px solid #e2e8f0;
       display: block;
     }
-
     .thumb-empty {
-      width: 34px;
-      height: 34px;
-      border: 1px solid #cbd5e1;
-      border-radius: 3px;
+      width: 40px;
+      height: 40px;
+      border: 1px solid #e2e8f0;
       background: #f1f5f9;
-      color: #64748b;
-      font-size: 8px;
+      color: #94a3b8;
+      font-size: 7px;
       text-align: center;
-      line-height: 34px;
+      line-height: 40px;
       font-weight: 700;
     }
-
     .product-name {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
-      color: #0b1220;
+      color: #0f172a;
       margin: 0;
+      line-height: 1.25;
     }
-
     .product-meta {
       margin: 2px 0 0;
-      font-size: 10px;
-      color: #334155;
+      font-size: 8.5px;
+      color: #64748b;
       font-weight: 600;
     }
-
     .discount-tag {
       display: inline-block;
       margin-top: 3px;
-      padding: 2px 7px;
-      background: #fef3c7;
-      color: #78350f;
-      border: 1px solid #f59e0b;
-      border-radius: 999px;
-      font-size: 9px;
+      padding: 1px 6px;
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      font-size: 8px;
       font-weight: 800;
     }
-
-    .muted { color: #334155; }
+    .muted { color: #64748b; }
     .right { text-align: right; }
     .nowrap { white-space: nowrap; }
-    .strike { text-decoration: line-through; color: #64748b; font-size: 10px; }
+    .strike { text-decoration: line-through; color: #94a3b8; font-size: 9px; }
 
-    .totals-wrap {
-      width: 100%;
-      margin-top: 8px;
-      margin-bottom: 12px;
-    }
-
+    /* —— Totals —— */
+    .totals-wrap { width: 100%; margin-top: 10px; margin-bottom: 14px; }
     .totals-box {
-      width: 280px;
-      border: 1px solid #64748b;
-      background: #f8fafc;
+      width: 260px;
+      border: 1px solid #e2e8f0;
+      background: #fff;
     }
-
     .totals-box td {
       padding: 7px 12px;
       border: 0;
-      font-size: 11px;
+      font-size: 10.5px;
+      border-bottom: 1px solid #f1f5f9;
     }
-
-    .totals-box .label {
-      color: #1e293b;
-      font-weight: 700;
-    }
-    .totals-box .value {
-      text-align: right;
-      font-weight: 800;
-      color: #0b1220;
-    }
-
+    .totals-box .label { color: #64748b; font-weight: 700; }
+    .totals-box .value { text-align: right; font-weight: 800; color: #0f172a; }
     .totals-box .grand td {
       background: #0f172a;
-      color: #ffffff;
-      padding: 8px 12px;
-      font-size: 12px;
+      color: #fff;
+      padding: 9px 12px;
+      font-size: 11px;
       font-weight: 800;
+      border-bottom: 0;
     }
-
     .totals-box .grand .value {
-      color: #ffffff;
-      font-size: 15px;
+      color: #6ee7b7;
+      font-size: 14px;
     }
-
     .iva-note {
-      margin: 0 0 10px;
-      font-size: 10px;
-      color: #1e293b;
+      margin: 0;
+      font-size: 8.5px;
+      color: #64748b;
       font-weight: 600;
+      line-height: 1.45;
+      padding-right: 12px;
     }
 
+    /* —— Legal —— */
     .legal {
-      border: 1px solid #94a3b8;
-      background: #f1f5f9;
-      padding: 10px 12px;
+      border-left: 3px solid #94a3b8;
+      background: #f8fafc;
+      padding: 8px 10px;
       margin-bottom: 12px;
-      font-size: 10px;
-      color: #1e293b;
+      font-size: 8.5px;
+      color: #475569;
       line-height: 1.5;
     }
-
     .legal strong {
-      color: #0b1220;
+      color: #0f172a;
       display: block;
-      margin-bottom: 3px;
-      font-size: 10px;
-      letter-spacing: 0;
+      margin-bottom: 2px;
+      font-size: 8px;
+      letter-spacing: 0.5px;
       text-transform: uppercase;
       font-weight: 800;
     }
 
+    /* —— Payments —— */
     .pay {
       width: 100%;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      background: #fff;
       page-break-inside: avoid;
-      margin-top: 4px;
+      margin-top: 2px;
       border-collapse: collapse;
     }
-
     .pay-head {
       background: #0f172a;
-      color: #ffffff;
-      font-size: 9px;
-      letter-spacing: 0;
+      color: #fff;
+      font-size: 8.5px;
+      letter-spacing: 0.7px;
       text-transform: uppercase;
       font-weight: 800;
-      padding: 4px 8px;
+      padding: 6px 10px;
     }
-
     .pay-col {
       width: 50%;
-      padding: 6px 8px;
+      padding: 8px 10px;
       border: 0;
-      border-right: 1px solid #e2e8f0;
+      border-right: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f1f5f9;
       vertical-align: top;
     }
-
-    .pay-col-last {
-      border-right: 0;
-    }
-
-    .pay-inner {
-      width: 100%;
-      border-collapse: collapse;
-    }
-
+    .pay-col-last { border-right: 0; }
+    .pay-inner { width: 100%; border-collapse: collapse; }
     .pay-logo-cell {
-      width: 52px;
-      padding: 0 6px 0 0;
+      width: 48px;
+      padding: 0 8px 0 0;
       border: 0;
       vertical-align: middle;
       text-align: center;
     }
-
-    .pay-text-cell {
-      padding: 0;
-      border: 0;
-      vertical-align: middle;
-    }
-
-    /* No forzar width+height juntos: evita deformar logos en xhtml2pdf */
+    .pay-text-cell { padding: 0; border: 0; vertical-align: middle; }
     .bank-logo {
-      max-width: 48px;
-      max-height: 48px;
+      max-width: 42px;
+      max-height: 42px;
       width: auto;
       height: auto;
       display: block;
       margin: 0 auto;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: #fff;
+      border: 1px solid #f1f5f9;
       padding: 2px;
     }
-
     .bank-logo-empty {
-      width: 48px;
-      height: 48px;
-      background: #e2e8f0;
-      color: #475569;
-      font-size: 7px;
+      width: 42px;
+      height: 42px;
+      background: #f1f5f9;
+      color: #94a3b8;
+      font-size: 6.5px;
       font-weight: 800;
       text-align: center;
-      line-height: 48px;
-      border: 1px solid #cbd5e1;
+      line-height: 42px;
+      border: 1px solid #e2e8f0;
       margin: 0 auto;
     }
-
     .pay-lines {
       margin: 0;
       padding: 0;
       font-size: 8.5px;
-      line-height: 11px;
-      color: #0f172a;
+      line-height: 12px;
+      color: #1e293b;
     }
-
-    .pay-lines b {
-      color: #475569;
-      font-weight: 700;
-    }
+    .pay-lines b { color: #64748b; font-weight: 700; }
 
     .footer-tiny {
-      margin-top: 10px;
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
       text-align: center;
-      font-size: 9px;
-      color: #334155;
+      font-size: 8px;
+      color: #94a3b8;
       font-weight: 600;
+      letter-spacing: 0.3px;
     }
 
     @media print {
@@ -480,14 +417,14 @@
     </div>
     {% endif %}
 
-    <table class="letterhead">
+    <table class="header">
       <tr>
-        <td style="width: 40%;">
+        <td style="width: 42%;">
           <img class="logo" src="{% static 'img/TotalLogo.png' %}" alt="MixLab">
-          <p class="brand-line">{% if is_factura %}Factura / comprobante de pago{% else %}Cotización comercial{% endif %}</p>
+          <p class="brand-sub">Experiencias · Eventos · Mixología</p>
         </td>
-        <td style="width: 60%;" class="doc-block">
-          <p class="doc-kicker">{% if is_factura %}Factura{% else %}Documento{% endif %}</p>
+        <td style="width: 58%;" class="doc-block">
+          <div class="doc-badge">{% if is_factura %}Factura{% else %}Cotización{% endif %}</div>
           <p class="doc-title">{% if is_factura %}FAC-{{ quote.id }}{% else %}COT-{{ quote.id }}{% endif %}</p>
           {% if is_factura %}
           <p class="doc-validity">Documento de pago · Ref. COT-{{ quote.id }}</p>
@@ -531,7 +468,7 @@
               <span class="field-value">{{ quote.display_client_name|default:"—" }}</span>
             </td>
             <td>
-              <span class="field-label">Teléfono</span>
+              <span class="field-label">Teléfono / WhatsApp</span>
               <span class="field-value">{{ quote.display_client_phone|default:"—" }}</span>
             </td>
           </tr>
@@ -551,31 +488,33 @@
               </span>
             </td>
           </tr>
+          {% if quote.display_client_document %}
           <tr>
             <td colspan="2">
               <span class="field-label">Cédula / documento</span>
-              <span class="field-value">{{ quote.display_client_document|default:"—" }}</span>
+              <span class="field-value">{{ quote.display_client_document }}</span>
             </td>
           </tr>
+          {% endif %}
         </table>
         {% if quote.notes %}
-        <div class="notes"><strong>Notas:</strong> {{ quote.notes }}</div>
+        <div class="notes">{{ quote.notes }}</div>
         {% endif %}
       </div>
     </div>
 
-    <p class="section-title">Detalle de productos{% if show_iva %} (con IVA){% else %} (sin desglose de IVA){% endif %}</p>
+    <p class="section-label">Detalle{% if show_iva %} · con IVA{% else %} · sin desglose de IVA{% endif %}</p>
     <table class="items">
       <thead>
         <tr>
           {% if show_iva %}
-          <th style="width: 48%;">Producto</th>
+          <th style="width: 48%;">Producto / servicio</th>
           <th class="right" style="width: 10%;">Cant.</th>
           <th class="right" style="width: 14%;">Base</th>
           <th class="right" style="width: 14%;">IVA</th>
           <th class="right" style="width: 14%;">Subtotal</th>
           {% else %}
-          <th style="width: 58%;">Producto</th>
+          <th style="width: 58%;">Producto / servicio</th>
           <th class="right" style="width: 12%;">Cant.</th>
           <th class="right" style="width: 15%;">P. unitario</th>
           <th class="right" style="width: 15%;">Subtotal</th>
@@ -590,19 +529,17 @@
               <tr>
                 <td style="width:48px; padding:0 8px 0 0; border:0; vertical-align:middle;">
                   {% if it.line_images.all %}
-                  <img class="thumb" src="{{ it.line_images.all.0.image.url }}" alt="{{ it.display_name }}">
+                  <img class="thumb" src="{{ it.line_images.all.0.image.url }}" alt="">
                   {% elif it.product and it.product.image %}
-                  <img class="thumb" src="{{ it.product.image.url }}" alt="{{ it.display_name }}">
+                  <img class="thumb" src="{{ it.product.image.url }}" alt="">
                   {% else %}
-                  <div class="thumb-empty">N/A</div>
+                  <div class="thumb-empty">—</div>
                   {% endif %}
                 </td>
                 <td style="padding:0; border:0; vertical-align:middle;">
                   <p class="product-name">{{ it.display_name }}</p>
                   {% if it.product and it.product.category %}
                   <p class="product-meta">{{ it.product.category.name }}</p>
-                  {% elif not it.product %}
-                  <p class="product-meta">Paquete / extra</p>
                   {% endif %}
                   {% if it.discount_unit and it.discount_unit > 0 %}
                   <span class="discount-tag">
@@ -610,10 +547,13 @@
                     · <span class="strike">{{ it.original_unit_price|pesos_colombianos }}</span>
                   </span>
                   {% endif %}
-                  {% if it.line_images.all %}
+                  {% comment %}Solo fotos adicionales (evita duplicar la miniatura){% endcomment %}
+                  {% if it.line_images.all|length > 1 %}
                   <div style="margin-top:4px;">
                     {% for img in it.line_images.all %}
-                    <img src="{{ img.image.url }}" alt="" style="width:78px;height:52px;object-fit:cover;margin:0 4px 4px 0;border:1px solid #cbd5e1;">
+                      {% if not forloop.first %}
+                      <img src="{{ img.image.url }}" alt="" style="width:56px;height:40px;object-fit:cover;margin:0 3px 3px 0;border:1px solid #e2e8f0;">
+                      {% endif %}
                     {% endfor %}
                   </div>
                   {% endif %}
@@ -643,7 +583,7 @@
       <tr>
         <td style="border:0; padding:0; width:55%; vertical-align:bottom;">
           {% if show_iva %}
-          <p class="iva-note">Precios desglosados con base e IVA. El total ya incluye IVA. Documento informativo.</p>
+          <p class="iva-note">Precios con base e IVA. El total ya incluye IVA. Documento informativo.</p>
           {% else %}
           <p class="iva-note">Detalle sin desglose de IVA. El total puede incluir impuestos según la factura final.</p>
           {% endif %}
@@ -670,15 +610,14 @@
     </table>
 
     <div class="legal">
-      <strong>Información normativa</strong>
+      <strong>Condiciones</strong>
       Esta cotización es un documento informativo y no constituye factura.
       {% if show_iva %}
-      Los valores muestran base e IVA de forma detallada; el total ya incluye IVA.
+      Los valores muestran base e IVA; el total ya incluye IVA.
       {% else %}
       Este formato no desglosa IVA por línea; la factura se emitirá conforme a la normatividad vigente.
       {% endif %}
-      La validez de esta cotización es de 1 día desde su emisión.
-      Los precios están sujetos a disponibilidad de inventario.
+      Validez: 1 día desde la emisión. Precios sujetos a disponibilidad.
     </div>
 
     <table class="pay">
@@ -700,11 +639,11 @@
                 </td>
                 <td class="pay-text-cell">
                   <p class="pay-lines">
-                    <b>Tipo de cuenta:</b> {{ pm.get_account_type_display }}<br/>
+                    <b>Tipo:</b> {{ pm.get_account_type_display }}<br/>
                     <b>Banco:</b> {{ pm.bank_name|default:"—" }}<br/>
-                    <b>A nombre de:</b> {{ pm.holder_name }}<br/>
+                    <b>Titular:</b> {{ pm.holder_name }}<br/>
                     <b>{{ pm.get_document_type_display }}:</b> {{ pm.document_number }}<br/>
-                    <b>Número de cuenta:</b> {{ pm.account_number }}{% if pm.breb_key %}<br/>
+                    <b>Cuenta:</b> {{ pm.account_number }}{% if pm.breb_key %}<br/>
                     <b>Llave BREB:</b> {{ pm.breb_key }}{% endif %}
                   </p>
                 </td>
@@ -721,7 +660,7 @@
       {% else %}
       <tr>
         <td class="pay-col pay-col-last" colspan="2">
-          <p class="pay-lines" style="color:#475569;">
+          <p class="pay-lines" style="color:#64748b;">
             Configura los métodos de pago en Inventario → Configuración del sitio.
           </p>
         </td>

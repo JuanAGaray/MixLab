@@ -1,9 +1,9 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}{{ activity.title }} · Managers{% endblock %}
-{% block body_class %}mgr-body{% endblock %}
+{% block body_class %}ops-body mgr-body{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .mgr-body { background:#f1f5f9; }
   .mgr-wrap { max-width: 680px; margin: 0 auto; padding: 1rem .85rem 2rem; }
@@ -13,15 +13,21 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="mgr-wrap">
-  <a href="{% url 'store:managers_activities' %}" class="small text-muted text-decoration-none"><i class="bi bi-arrow-left"></i> Actividades</a>
-  <h1 class="h4 fw-bold mt-2">{{ activity.title }}</h1>
-  <div class="small text-muted mb-3">
-    <span class="mgr-dot {{ activity.status_color }}"></span>
-    {{ activity.get_status_display }} · {{ activity.points_possible }} pts posibles
-    · {{ activity.template.category.name }}
-  </div>
+  <header class="ops-page-head">
+    <div>
+      <h1 class="ops-title">{{ activity.title }}</h1>
+      <p class="ops-subtitle">
+        <span class="mgr-dot {{ activity.status_color }}"></span>
+        {{ activity.get_status_display }} · {{ activity.points_possible }} pts posibles
+        · {{ activity.template.category.name }}
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:managers_activities' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Actividades</a>
+    </div>
+  </header>
 
   <div class="mgr-card mb-3">
     <div class="small text-muted">Descripción</div>

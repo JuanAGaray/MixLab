@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 
 {% block title %}Nuevo cliente - Manager{% endblock %}
 
-{% block content %}
-<div class="container my-5">
+{% block operations_content %}
+<div class="container">
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb mb-0 small">
             <li class="breadcrumb-item"><a href="{% url 'store:client_list' %}">Clientes</a></li>
@@ -14,8 +14,14 @@
 
     <div class="row justify-content-center">
         <div class="col-12 col-md-8 col-lg-5">
-            <h2 class="h6 mb-4 text-muted fw-normal">Nuevo cliente</h2>
-            <form method="post" action="" class="border-0">
+            <header class="ops-page-head">
+                <div>
+                    <p class="ops-eyebrow">Clientes</p>
+                    <h1 class="ops-title">Nuevo cliente</h1>
+                    <p class="ops-subtitle">Crea la cuenta y registra sus datos de contacto.</p>
+                </div>
+            </header>
+            <form method="post" action="" class="card ops-card p-4">
                 {% csrf_token %}
                 {% if form.non_field_errors %}
                 <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
@@ -110,6 +116,9 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
 (function() {
   var id1 = '{{ form.password1.id_for_label }}';

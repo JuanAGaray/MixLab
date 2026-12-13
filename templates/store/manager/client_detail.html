@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static store_tags %}
 
 {% block title %}Cliente {{ client.username }} - Manager{% endblock %}
 
-{% block content %}
-<div class="container my-5">
+{% block operations_content %}
+<div class="container">
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb mb-0 small">
             <li class="breadcrumb-item"><a href="{% url 'store:client_list' %}">Clientes</a></li>
@@ -12,9 +12,13 @@
         </ol>
     </nav>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <h2 class="h5 mb-0 fw-normal text-muted">{{ client.get_full_name|default:client.username }}</h2>
-        <div class="d-flex gap-2">
+    <header class="ops-page-head">
+        <div>
+            <p class="ops-eyebrow">Ficha de cliente</p>
+            <h1 class="ops-title">{{ client.get_full_name|default:client.username }}</h1>
+            <p class="ops-subtitle">{{ client.username }}</p>
+        </div>
+        <div class="ops-head-actions">
             <a href="{% url 'store:client_edit' client.id %}" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-pencil"></i> Editar
             </a>
@@ -23,10 +27,9 @@
             </a>
             <a href="{% url 'store:client_list' %}" class="btn btn-sm btn-outline-secondary">Volver</a>
         </div>
-    </div>
+    </header>
 
-    <!-- Credenciales para enviar al cliente -->
-    <div class="card border-0 shadow-sm mb-3">
+    <div class="card ops-card mb-3">
         <div class="card-body">
             <h5 class="card-title small text-muted mb-3">Credenciales de acceso</h5>
             <div class="row g-3 align-items-end">
@@ -66,7 +69,7 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm">
+    <div class="card ops-card">
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-6">
@@ -109,41 +112,41 @@
     <!-- Métricas -->
     <div class="row g-3 mt-0 mb-3">
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div class="card ops-card ops-stat h-100">
                 <div class="card-body py-3">
-                    <div class="small text-muted">Cotizaciones activas</div>
-                    <div class="h4 mb-0">{{ active_quotations_count }}</div>
+                    <div class="ops-stat-label">Cotizaciones activas</div>
+                    <div class="ops-stat-value">{{ active_quotations_count }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div class="card ops-card ops-stat h-100">
                 <div class="card-body py-3">
-                    <div class="small text-muted">Total cotizaciones</div>
-                    <div class="h4 mb-0">{{ total_quotations }}</div>
+                    <div class="ops-stat-label">Total cotizaciones</div>
+                    <div class="ops-stat-value">{{ total_quotations }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div class="card ops-card ops-stat h-100">
                 <div class="card-body py-3">
-                    <div class="small text-muted">Total cotizado</div>
-                    <div class="h5 mb-0">{{ total_quoted|pesos_colombianos }}</div>
+                    <div class="ops-stat-label">Total cotizado</div>
+                    <div class="ops-stat-value">{{ total_quoted|pesos_colombianos }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div class="card ops-card ops-stat h-100">
                 <div class="card-body py-3">
-                    <div class="small text-muted">Pedidos / Total</div>
-                    <div class="h5 mb-0">{{ total_orders }} · {{ total_ordered|pesos_colombianos }}</div>
+                    <div class="ops-stat-label">Pedidos / Total</div>
+                    <div class="ops-stat-value">{{ total_orders }} · {{ total_ordered|pesos_colombianos }}</div>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Cotizaciones activas -->
-    <div class="card border-0 shadow-sm">
+    <div class="card ops-card">
         <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
             <h5 class="card-title mb-0 small text-muted">Cotizaciones activas</h5>
             <a href="{% url 'store:quotation_list' %}?cliente={{ client.email|default:client.username }}" class="btn btn-sm btn-outline-secondary">Ver todas</a>
@@ -188,7 +191,7 @@
 
     <!-- Pedidos recientes -->
     {% if orders %}
-    <div class="card border-0 shadow-sm mt-3">
+    <div class="card ops-card mt-3">
         <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
             <h5 class="card-title mb-0 small text-muted">Pedidos recientes</h5>
             {% if total_orders > 10 %}
@@ -226,6 +229,9 @@
     </div>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
 (function() {
   var clientId = {{ client.id }};

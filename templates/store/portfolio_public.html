@@ -1018,6 +1018,7 @@
         <div class="pf-pkg-body">
           {% if pkg.price_label %}<div class="pf-pkg-price">{{ pkg.price_label }}</div>{% endif %}
           <h3>{{ pkg.title }}</h3>
+          {% if pkg.machine %}<div class="pf-pkg-machine small text-muted mb-1"><i class="bi bi-cpu"></i> {{ pkg.machine.name }}</div>{% endif %}
           {% if pkg.description %}<p>{{ pkg.description }}</p>{% endif %}
         </div>
       </button>

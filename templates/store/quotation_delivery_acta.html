@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+{% extends "store/operations_base.html" %}
 
 {% block title %}Acta de recepción · COT-{{ quote.id }}{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <style>
   .da-page { --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --soft:#f8fafc; }
   .da-card { border:1px solid var(--line); border-radius:1rem; background:#fff; box-shadow:0 10px 28px rgba(15,23,42,.05); overflow:hidden; height:100%; }
@@ -20,18 +20,19 @@
 </style>
 {% endblock %}
 
-{% block content %}
-<div class="container py-4 da-page">
-  <div class="mb-3 d-flex flex-wrap justify-content-between align-items-start gap-2">
+{% block operations_content %}
+<div class="da-page">
+  <div class="ops-page-head mb-4">
     <div>
       <a href="{% url 'store:quotation_detail' quotation_id=quote.id %}" class="btn btn-link btn-sm text-decoration-none p-0 mb-2" style="color:#475569;font-weight:600;">
         <i class="bi bi-chevron-left"></i> Volver a COT-{{ quote.id }}
       </a>
-      <h3 class="h4 fw-bold mb-1" style="color:#0f172a;">Acta de recepción</h3>
-      <div class="small" style="color:#475569;font-weight:500;">
+      <div class="ops-eyebrow">Entrega de alquiler</div>
+      <h1 class="ops-title">Acta de recepción</h1>
+      <p class="ops-subtitle">
         Lugar, firmas, fotos y video del estado de la máquina.
         {% if acta.is_complete %}<span class="badge text-bg-success ms-1">Completa</span>{% else %}<span class="badge text-bg-warning ms-1">Pendiente</span>{% endif %}
-      </div>
+      </p>
     </div>
     {% if acta.is_complete %}
     <div class="d-flex flex-wrap gap-2">
@@ -246,7 +247,7 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script>
 (function () {
   function setupPad(canvasId) {

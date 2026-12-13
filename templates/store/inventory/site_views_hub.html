@@ -1,0 +1,161 @@
+{% extends 'store/operations_base.html' %}
+
+{% block title %}Views · Configuración - MixLab{% endblock %}
+
+{% block ops_extra_css %}
+<style>
+  .views-hub { max-width: 1080px; }
+  .views-stats {
+    display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.25rem;
+  }
+  .views-stat {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: .9rem;
+    padding: .65rem 1rem; font-size: .88rem; color: #475569; font-weight: 600;
+  }
+  .views-stat strong { color: #0f172a; margin-right: .35rem; }
+  .views-group { margin-bottom: 1.75rem; }
+  .views-group-title {
+    font-size: .72rem; letter-spacing: .12em; text-transform: uppercase;
+    color: #94a3b8; font-weight: 800; margin: 0 0 .75rem;
+  }
+  .views-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+  .view-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1.1rem;
+    padding: 1.15rem 1.2rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+    transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+    min-height: 100%;
+  }
+  .view-card:hover {
+    border-color: #cbd5e1;
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, .08);
+  }
+  .view-card-top {
+    display: flex; align-items: flex-start; gap: .85rem;
+  }
+  .view-icon {
+    width: 44px; height: 44px; border-radius: .85rem;
+    display: grid; place-items: center; flex: 0 0 auto;
+    font-size: 1.15rem;
+  }
+  .view-icon.gold { background: #fff8eb; color: #926f3a; }
+  .view-icon.navy { background: #0f172a; color: #fff; }
+  .view-icon.green { background: #ecfdf5; color: #047857; }
+  .view-icon.blue { background: #eff6ff; color: #1d4ed8; }
+  .view-card h2 {
+    margin: 0; font-size: 1.05rem; font-weight: 800; color: #0f172a; line-height: 1.25;
+  }
+  .view-card p {
+    margin: .2rem 0 0; color: #64748b; font-size: .88rem; line-height: 1.4;
+  }
+  .view-path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .78rem; color: #64748b; background: #f8fafc;
+    border: 1px solid #e2e8f0; border-radius: .55rem; padding: .35rem .55rem;
+    word-break: break-all;
+  }
+  .view-meta {
+    display: flex; flex-wrap: wrap; gap: .4rem;
+  }
+  .view-chip {
+    font-size: .72rem; font-weight: 700; color: #475569;
+    background: #f1f5f9; border-radius: 999px; padding: .2rem .55rem;
+  }
+  .view-note {
+    margin: 0; font-size: .8rem; color: #94a3b8; line-height: 1.35;
+  }
+  .view-actions {
+    display: flex; flex-wrap: wrap; gap: .45rem; margin-top: auto; padding-top: .35rem;
+  }
+  .view-actions .btn { font-weight: 700; }
+  .view-updated {
+    font-size: .72rem; color: #94a3b8; margin: 0;
+  }
+</style>
+{% endblock %}
+
+{% block operations_content %}
+<div class="views-hub">
+  <header class="ops-page-head mb-3">
+    <div>
+      <p class="ops-eyebrow">Configuración</p>
+      <h1 class="ops-title">Views</h1>
+      <p class="ops-subtitle">
+        Landings y páginas públicas creadas para portafolio, requisitos, preparación de eventos y más.
+        Desde aquí abres la vista pública o su editor.
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:site_settings_edit' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-gear"></i> Sitio
+      </a>
+    </div>
+  </header>
+
+  <div class="views-stats">
+    <div class="views-stat"><strong>{{ views_count }}</strong> views registradas</div>
+    <div class="views-stat"><strong>{{ groups|length }}</strong> grupos</div>
+  </div>
+
+  {% for group in groups %}
+  <section class="views-group">
+    <h2 class="views-group-title">{{ group.name }}</h2>
+    <div class="views-grid">
+      {% for item in group.items %}
+      <article class="view-card">
+        <div class="view-card-top">
+          <div class="view-icon {{ item.accent }}"><i class="bi {{ item.icon }}"></i></div>
+          <div>
+            <h2>{{ item.title }}</h2>
+            <p>{{ item.subtitle }}</p>
+          </div>
+        </div>
+
+        <div class="view-path">{{ item.public_path }}</div>
+
+        {% if item.meta %}
+        <div class="view-meta">
+          {% for m in item.meta %}
+          <span class="view-chip">{{ m }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if item.note %}<p class="view-note">{{ item.note }}</p>{% endif %}
+        {% if item.updated_at %}
+        <p class="view-updated">Actualizado {{ item.updated_at|date:"d/m/Y H:i" }}</p>
+        {% endif %}
+
+        <div class="view-actions">
+          {% if item.public_url %}
+          <a class="btn btn-sm btn-outline-dark" href="{{ item.public_url }}" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Ver pública
+          </a>
+          {% endif %}
+          {% if item.manage_url %}
+          <a class="btn btn-sm btn-dark" href="{{ item.manage_url }}">
+            <i class="bi bi-pencil-square"></i> {{ item.manage_label|default:"Editar" }}
+          </a>
+          {% else %}
+          <span class="btn btn-sm btn-outline-secondary disabled" title="Sin editor dedicado aún">
+            Solo pública
+          </span>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% load static store_tags %}
+{% with current=request.resolver_match.url_name %}
+<aside class="ops-sidebar d-none d-lg-flex">
+  <div class="ops-brand">
+    <img src="{% static 'img/IsoLogo.png' %}" alt="" width="34" height="34">
+    <span><strong>MixLab</strong><small>Centro operativo</small></span>
+  </div>
+  <nav class="ops-nav" aria-label="Centro operativo">
+    <span class="ops-nav-label">Inicio</span>
+    <a class="{% if current == 'managers_dashboard' or current == 'managers_activities' or current == 'managers_results' or current == 'managers_admin' or current == 'managers_activity_detail' %}active{% endif %}" href="{% url 'store:managers_dashboard' %}">
+      <i class="bi bi-grid-1x2"></i><span>Panel diario</span>
+    </a>
+
+    <span class="ops-nav-label">Comercial</span>
+    <a class="{% if 'inbox' in current %}active{% endif %}" href="{% url 'store:inbox' %}">
+      <i class="bi bi-chat-dots"></i><span>Inbox</span>
+    </a>
+    <a class="{% if 'quotation' in current %}active{% endif %}" href="{% url 'store:quotation_list' %}">
+      <i class="bi bi-file-earmark-text"></i><span>Cotizaciones</span>
+    </a>
+    <a class="{% if 'client_' in current %}active{% endif %}" href="{% url 'store:client_list' %}">
+      <i class="bi bi-people"></i><span>Clientes</span>
+    </a>
+    <a class="{% if current == 'event_leads_list' %}active{% endif %}" href="{% url 'store:event_leads_list' %}">
+      <i class="bi bi-calendar-heart"></i><span>Leads de eventos</span>
+    </a>
+
+    <span class="ops-nav-label">Operación</span>
+    <a class="{% if current == 'inventory_dashboard' or current == 'inventory_list' or current == 'inventory_create' or current == 'inventory_detail' or current == 'inventory_edit' %}active{% endif %}" href="{% url 'store:inventory_dashboard' %}">
+      <i class="bi bi-bag-check"></i><span>Inventario</span>
+    </a>
+    <a class="{% if current == 'inventory_equipment' %}active{% endif %}" href="{% url 'store:inventory_equipment' %}">
+      <i class="bi bi-tools"></i><span>Equipos individuales</span>
+    </a>
+    <a class="{% if current == 'event_portfolio_agenda' or 'combo' in current or current == 'inventory_packages' %}active{% endif %}" href="{% url 'store:event_portfolio_agenda' %}">
+      <i class="bi bi-calendar2-event"></i><span>Paquete de Eventos</span>
+    </a>
+    <a class="{% if current == 'machine_city_stock' %}active{% endif %}" href="{% url 'store:machine_city_stock' %}">
+      <i class="bi bi-geo-alt"></i><span>Máquinas</span>
+    </a>
+
+    <span class="ops-nav-label">Control</span>
+    <a class="{% if current == 'sales_list' %}active{% endif %}" href="{% url 'store:sales_list' %}">
+      <i class="bi bi-graph-up-arrow"></i><span>Ventas</span>
+    </a>
+    <a class="{% if 'finance' in current %}active{% endif %}" href="{% url 'store:finance_list' %}">
+      <i class="bi bi-cash-stack"></i><span>Finanzas</span>
+    </a>
+    <a class="{% if 'staff_user' in current %}active{% endif %}" href="{% url 'store:staff_user_list' %}">
+      <i class="bi bi-person-badge"></i><span>Personal</span>
+    </a>
+
+    <span class="ops-nav-label">Configuración</span>
+    <a class="{% if current == 'site_views_hub' or current == 'portfolio_manage' or current == 'prep_manage' or current == 'advisor_invite_list' or 'flow_diagram' in current %}active{% endif %}" href="{% url 'store:site_views_hub' %}">
+      <i class="bi bi-layout-text-window-reverse"></i><span>Views</span>
+    </a>
+    <a class="{% if current == 'site_settings_edit' or current == 'drinzz_contract_edit' %}active{% endif %}" href="{% url 'store:site_settings_edit' %}">
+      <i class="bi bi-gear"></i><span>Sitio</span>
+    </a>
+  </nav>
+  <div class="ops-sidebar-foot">
+    <a href="{% url 'store:home' %}"><i class="bi bi-house"></i><span>Salir al sitio</span></a>
+    <div class="ops-user" title="{{ user.get_full_name|default:user.username }}">
+      <span class="ops-avatar" aria-hidden="true">
+        {% if user.profile.avatar %}
+        <img src="{{ user.profile.avatar.url }}" alt="">
+        {% else %}
+        {{ user|initials }}
+        {% endif %}
+      </span>
+      <span class="ops-user-meta">
+        <strong>{{ user.get_full_name|default:user.username|truncatechars:20 }}</strong>
+        <small>Sesión activa</small>
+      </span>
+    </div>
+  </div>
+</aside>
+
+<div class="offcanvas offcanvas-start ops-mobile-nav" tabindex="-1" id="opsMobileNav" aria-labelledby="opsMobileNavLabel">
+  <div class="offcanvas-header">
+    <h5 class="offcanvas-title" id="opsMobileNavLabel">Centro operativo</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body p-0">
+    <nav class="ops-nav" aria-label="Centro operativo móvil">
+      <span class="ops-nav-label">Inicio</span>
+      <a href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid-1x2"></i><span>Panel diario</span></a>
+      <span class="ops-nav-label">Comercial</span>
+      <a href="{% url 'store:inbox' %}"><i class="bi bi-chat-dots"></i><span>Inbox</span></a>
+      <a href="{% url 'store:quotation_list' %}"><i class="bi bi-file-earmark-text"></i><span>Cotizaciones</span></a>
+      <a href="{% url 'store:client_list' %}"><i class="bi bi-people"></i><span>Clientes</span></a>
+      <a href="{% url 'store:event_leads_list' %}"><i class="bi bi-calendar-heart"></i><span>Leads de eventos</span></a>
+      <span class="ops-nav-label">Operación</span>
+      <a href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-bag-check"></i><span>Inventario</span></a>
+      <a href="{% url 'store:inventory_equipment' %}"><i class="bi bi-tools"></i><span>Equipos individuales</span></a>
+      <a href="{% url 'store:event_portfolio_agenda' %}"><i class="bi bi-calendar2-event"></i><span>Paquete de Eventos</span></a>
+      <a href="{% url 'store:machine_city_stock' %}"><i class="bi bi-geo-alt"></i><span>Máquinas</span></a>
+      <span class="ops-nav-label">Control</span>
+      <a href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up-arrow"></i><span>Ventas</span></a>
+      <a href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i><span>Finanzas</span></a>
+      <a href="{% url 'store:staff_user_list' %}"><i class="bi bi-person-badge"></i><span>Personal</span></a>
+      <span class="ops-nav-label">Configuración</span>
+      <a href="{% url 'store:site_views_hub' %}"><i class="bi bi-layout-text-window-reverse"></i><span>Views</span></a>
+      <a href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear"></i><span>Sitio</span></a>
+    </nav>
+  </div>
+</div>
+{% endwith %}

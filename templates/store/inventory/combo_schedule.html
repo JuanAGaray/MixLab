@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 {% load store_tags %}
 
-{% block title %}Agendar · {{ combo.name }} - MixLab{% endblock %}
+{% block title %}Agendar · {% if is_event_portfolio %}Portafolio de eventos{% else %}{{ combo.name }}{% endif %} - MixLab{% endblock %}
 
-{% block extra_css %}
+{% block ops_extra_css %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
   .sch-card {
@@ -47,18 +47,24 @@
 </style>
 {% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4" style="max-width: 960px;">
-  <a href="{% url 'store:inventory_dashboard' %}#combos" class="text-decoration-none small text-muted">
-    <i class="bi bi-arrow-left"></i> Volver a inventario
-  </a>
-  <h1 class="h4 fw-bold mt-2 mb-1">
-    <i class="bi bi-calendar-plus text-success"></i> Agendar combo
-  </h1>
-  <p class="text-muted mb-3">
-    {{ combo.name }} · {{ combo.get_period_type_display }}
-    {% if combo.for_events %}· Eventos{% endif %}
-  </p>
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Portafolio de eventos</p>
+      <h1 class="ops-title">{% if is_event_portfolio %}Agendar evento{% else %}Agendar combo{% endif %}</h1>
+      <p class="ops-subtitle">
+        {% if is_event_portfolio %}
+          Agenda del Portafolio de eventos · todos los eventos operativos
+        {% else %}
+          {{ combo.name }} · {{ combo.get_period_type_display }} {% if combo.for_events %}· Eventos{% endif %}
+        {% endif %}
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:inventory_combo_detail' combo.id %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a la agenda</a>
+    </div>
+  </header>
 
   <form method="post" id="schedule-form" novalidate>
     {% csrf_token %}
@@ -360,7 +366,7 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block ops_extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function() {

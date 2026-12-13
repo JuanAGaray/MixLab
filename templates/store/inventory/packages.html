@@ -1,0 +1,156 @@
+{% extends 'store/operations_base.html' %}
+{% load static store_tags %}
+
+{% block title %}Paquetes y combos · MixLab{% endblock %}
+
+{% block ops_extra_css %}
+<style>
+.inv-section-header {
+  display: flex; flex-wrap: wrap; align-items: flex-start;
+  justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem;
+}
+.inv-section-title {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem;
+  font-size: 1.05rem; font-weight: 700; color: #0f172a;
+}
+.inv-section-help { margin: 0; font-size: 0.84rem; color: #64748b; line-height: 1.4; max-width: 44rem; }
+.inv-section-badge {
+  font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem;
+  border-radius: 999px; background: #ecfdf5; color: #047857;
+}
+.stat-bar {
+  display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: center;
+  padding: 0.75rem 0; border-bottom: 1px solid #dee2e6; margin-bottom: 1rem;
+}
+.stat-item { display: flex; align-items: baseline; gap: 0.5rem; }
+.stat-item .stat-value { font-size: 1.25rem; font-weight: 600; }
+.stat-item .stat-label { font-size: 0.8rem; color: #6c757d; }
+.inv-table td, .inv-table th { vertical-align: middle !important; }
+.inv-table tbody tr .row-actions {
+  display: flex; gap: 0.25rem; opacity: 0; pointer-events: none; transition: opacity .15s ease;
+}
+.inv-table tbody tr:hover .row-actions { opacity: 1; pointer-events: auto; }
+.inv-table .row-actions .btn { padding: 0.2rem 0.4rem; font-size: 0.8rem; }
+.pkg-note {
+  border: 1px dashed #6ee7b7; background: #ecfdf5; border-radius: 0.85rem;
+  padding: 0.75rem 0.9rem; margin-bottom: 1rem; font-size: 0.84rem; color: #065f46;
+}
+</style>
+{% endblock %}
+
+{% block operations_content %}
+<div class="container my-5">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Operación</p>
+      <h1 class="ops-title">Paquetes y combos</h1>
+      <p class="ops-subtitle">
+        Kits de evento listos para cotizar y agendar. No son equipos sueltos:
+        el paquete combina piezas + extras y tiene calendario.
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a href="{% url 'store:inventory_equipment' %}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-tools"></i> Equipos
+      </a>
+      <a href="{% url 'store:inventory_combo_metrics' %}" class="btn btn-sm btn-outline-dark">
+        <i class="bi bi-bar-chart"></i> Métricas / agenda
+      </a>
+      <a href="{% url 'store:inventory_combo_create' %}" class="btn btn-sm btn-success">
+        <i class="bi bi-plus-lg"></i> Nuevo paquete
+      </a>
+    </div>
+  </header>
+
+  <div class="pkg-note">
+    <strong>Diferencia rápida:</strong> en <em>Equipos individuales</em> gestionas la pieza;
+    aquí armás el paquete que se vende y se agenda al cliente.
+  </div>
+
+  <div class="stat-bar">
+    <div class="stat-item"><span class="stat-value">{{ combo_stats.total }}</span><span class="stat-label">Paquetes</span></div>
+    <div class="stat-item"><span class="stat-value">{{ combo_stats.available }}</span><span class="stat-label">Disponibles</span></div>
+    <div class="stat-item"><span class="stat-value">{{ combo_stats.for_events }}</span><span class="stat-label">Para eventos</span></div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 inv-table">
+          <thead class="small text-muted">
+            <tr>
+              <th>Paquete / combo</th>
+              <th>Periodo</th>
+              <th>Incluye</th>
+              <th>Suma ítems</th>
+              <th>Precio paquete</th>
+              <th>Estado</th>
+              <th style="width:1px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for combo in combo_page_obj %}
+            <tr>
+              <td>
+                <div class="d-flex align-items-center">
+                  {% if combo.image %}
+                  <img src="{{ combo.image.url }}" alt="" class="rounded me-2" style="width:36px;height:36px;object-fit:cover;">
+                  {% else %}
+                  <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
+                    <i class="bi bi-calendar2-event text-muted" style="font-size:.7rem;"></i>
+                  </div>
+                  {% endif %}
+                  <div>
+                    <a href="{% url 'store:inventory_combo_detail' combo.id %}" class="text-decoration-none text-dark fw-medium">{{ combo.name }}</a>
+                    {% if combo.for_events %}<br><small class="text-success">Eventos</small>{% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="small">{{ combo.get_period_type_display }}</td>
+              <td class="small">{{ combo.items_count }}</td>
+              <td class="small">{{ combo.items_subtotal|pesos_colombianos }}</td>
+              <td class="small fw-semibold">{{ combo.selling_price|pesos_colombianos }}</td>
+              <td>
+                <form action="{% url 'store:inventory_combo_toggle_available' combo.id %}" method="get" class="d-inline">
+                  <input type="hidden" name="next" value="paquetes">
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" {% if combo.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
+                  </div>
+                </form>
+              </td>
+              <td class="text-end" style="min-width:140px;">
+                <div class="row-actions d-inline-flex">
+                  <a href="{% url 'store:inventory_combo_detail' combo.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
+                  <a href="{% url 'store:inventory_combo_edit' combo.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
+                  <a href="{% url 'store:inventory_combo_delete' combo.id %}" class="btn btn-light btn-sm text-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">
+                Aún no hay paquetes.
+                <a href="{% url 'store:inventory_combo_create' %}">Crear el primero</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if combo_page_obj.has_other_pages %}
+      <nav class="p-3 border-top">
+        <ul class="pagination pagination-sm mb-0 justify-content-center">
+          {% if combo_page_obj.has_previous %}
+          <li class="page-item"><a class="page-link" href="?combo_page={{ combo_page_obj.previous_page_number }}">Anterior</a></li>
+          {% endif %}
+          <li class="page-item disabled"><span class="page-link">{{ combo_page_obj.number }} / {{ combo_page_obj.paginator.num_pages }}</span></li>
+          {% if combo_page_obj.has_next %}
+          <li class="page-item"><a class="page-link" href="?combo_page={{ combo_page_obj.next_page_number }}">Siguiente</a></li>
+          {% endif %}
+        </ul>
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

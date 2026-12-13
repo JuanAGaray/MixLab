@@ -1,15 +1,31 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 {% load store_tags %}
 
 {% block title %}{% if editing_quote %}Editar cotización #{{ editing_quote.id }}{% else %}Cotización{% endif %} - Frozz{% endblock %}
 
-{% block content %}
+{% block ops_extra_css %}
 <style>
   /* Evitar que moneda se corte en tablas */
   .quotation-nowrap { white-space: nowrap; }
   /* Asegurar ancho para subtotal/total */
   .quotation-money-col { min-width: 108px; }
+  .quote-discount-group {
+    width: 168px !important;
+    flex-wrap: nowrap;
+  }
+  .quote-discount-group .discount-input {
+    min-width: 0;
+  }
+  .quote-discount-group .discount-type-select {
+    max-width: 58px !important;
+    min-width: 58px !important;
+    padding-left: .45rem;
+    padding-right: 1.4rem;
+    font-weight: 800;
+    font-size: .92rem;
+    text-align: center;
+  }
   .quote-table { width: 100%; }
   .quote-table th,
   .quote-table td { vertical-align: top; }
@@ -63,21 +79,302 @@
     color: #64748b;
     line-height: 1.35;
   }
+  .pf-quote-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: .5rem;
+    width: 100%;
+  }
+  .pf-quote-card {
+    border: 1px solid #e8edf3;
+    border-radius: .55rem;
+    background: #fff;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: .55rem;
+    align-items: center;
+    padding: .45rem .6rem;
+    transition: border-color .12s ease, background .12s ease;
+  }
+  .pf-quote-card:hover { border-color: #cbd5e1; background: #fafbfc; }
+  .pf-quote-card-img {
+    width: 44px;
+    height: 44px;
+    border-radius: .4rem;
+    object-fit: cover;
+    background: #f1f5f9;
+  }
+  .pf-quote-card-img.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: .95rem;
+  }
+  .pf-quote-card-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
+  }
+  .pf-quote-card-title {
+    margin: 0;
+    font-size: .84rem;
+    font-weight: 750;
+    color: #0f172a;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+  .pf-quote-card-meta {
+    font-size: .72rem;
+    color: #64748b;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+  .pf-quote-card-price {
+    font-size: .8rem;
+    font-weight: 800;
+    color: #047857;
+    white-space: nowrap;
+  }
+  .pf-quote-card-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+  }
+  .pf-quote-card-actions-row {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pf-qty {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #e2e8f0;
+    border-radius: .45rem;
+    overflow: hidden;
+    background: #fff;
+    flex: 0 0 auto;
+  }
+  .pf-qty button {
+    border: 0;
+    background: transparent;
+    width: 26px;
+    height: 28px;
+    color: #0f172a;
+    font-weight: 700;
+    line-height: 1;
+    font-size: .85rem;
+  }
+  .pf-qty button:hover { background: #f1f5f9; }
+  .pf-qty input {
+    width: 34px;
+    border: 0;
+    background: transparent;
+    text-align: center;
+    font-weight: 700;
+    font-size: .78rem;
+    padding: 0;
+    height: 28px;
+  }
+  .pf-qty input:focus { outline: none; box-shadow: none; }
+  .pf-quote-card .btn-add-portfolio {
+    padding: .28rem .65rem;
+    font-size: .78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .pf-quote-card.is-adding { opacity: .65; pointer-events: none; }
+  .pf-quote-card.is-just-added {
+    border-color: #86efac;
+    background: #f0fdf4;
+  }
+  .pf-quote-toast {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1080;
+    display: none;
+    min-width: 180px;
+    max-width: min(320px, calc(100vw - 2rem));
+    padding: .55rem .85rem;
+    border-radius: .6rem;
+    background: #0f172a;
+    color: #fff;
+    font-size: .8rem;
+    font-weight: 650;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, .2);
+  }
+  .pf-quote-toast.show { display: block; }
+  .pf-section-title {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin: 0 0 .4rem;
+    font-size: .86rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+  .pf-flavor-group { margin-bottom: 1rem; }
+  .pf-flavor-group h6 {
+    font-size: .78rem;
+    font-weight: 800;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    margin: 0 0 .5rem;
+  }
+  .pf-flavor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: .4rem;
+  }
+  .pf-flavor-option {
+    border: 1px solid #e2e8f0;
+    border-radius: .55rem;
+    padding: 0;
+    cursor: pointer;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    overflow: hidden;
+    color: #0f172a;
+    transition: border-color .12s ease, box-shadow .12s ease;
+    position: relative;
+  }
+  .pf-flavor-option:hover { border-color: #94a3b8; }
+  .pf-flavor-option.is-selected {
+    border-color: #16a34a;
+    box-shadow: 0 0 0 2px rgba(22, 163, 74, .18);
+  }
+  .pf-flavor-option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pf-flavor-img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    background: #f1f5f9;
+    display: block;
+  }
+  .pf-flavor-img.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 1.1rem;
+    background: linear-gradient(145deg, #f8fafc, #e2e8f0);
+  }
+  .pf-flavor-body {
+    padding: .28rem .35rem .35rem;
+    display: flex;
+    align-items: flex-start;
+    gap: .25rem;
+  }
+  .pf-flavor-check {
+    width: .72rem;
+    height: .72rem;
+    border-radius: 999px;
+    border: 1.5px solid #cbd5e1;
+    flex-shrink: 0;
+    margin-top: .1rem;
+    background: #fff;
+  }
+  .pf-flavor-option.is-selected .pf-flavor-check {
+    border-color: #16a34a;
+    background: #16a34a;
+    box-shadow: inset 0 0 0 1.5px #fff;
+  }
+  .pf-flavor-name {
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+  #pf-flavor-hint.is-error { color: #b91c1c; font-weight: 650; }
+  .pf-line-flavors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-top: .35rem;
+  }
+  .pf-line-flavor {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    max-width: 100%;
+    padding: .15rem .4rem .15rem .15rem;
+    border: 1px solid #dcfce7;
+    border-radius: 999px;
+    background: #f0fdf4;
+    color: #166534;
+    font-size: .7rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .pf-line-flavor img {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    object-fit: cover;
+    background: #e2e8f0;
+    flex-shrink: 0;
+  }
+  .pf-line-flavor-fallback {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #16a34a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .7rem;
+    flex-shrink: 0;
+  }
+  @media (max-width: 640px) {
+    .pf-quote-list {
+      grid-template-columns: 1fr;
+    }
+    .pf-quote-card {
+      grid-template-columns: 44px minmax(0, 1fr);
+      grid-template-rows: auto auto;
+    }
+    .pf-quote-card-actions {
+      grid-column: 1 / -1;
+      align-items: stretch;
+    }
+    .pf-quote-card-actions-row { justify-content: space-between; }
+  }
 </style>
-<div class="container my-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+{% endblock %}
+
+{% block operations_content %}
+<div class="quotes-page">
+    <div class="ops-page-head mb-4">
         <div>
-            <h2 class="h4 mb-0">
+            <div class="ops-eyebrow">{% if editing_quote %}Edición{% else %}Nueva operación{% endif %}</div>
+            <h1 class="ops-title">
               {% if editing_quote %}
                 Editar cotización #{{ editing_quote.id }}
               {% else %}
-                Cotización
+                Crear cotización
               {% endif %}
-            </h2>
+            </h1>
             {% if editing_quote %}
-            <div class="text-muted small mt-1">
+            <p class="ops-subtitle">
               Estás modificando una cotización existente. Los cambios reemplazarán los productos y datos actuales.
-            </div>
+            </p>
+            {% else %}
+            <p class="ops-subtitle">
+              Elige paquetes y adicionales del <strong>portafolio de eventos</strong>, ajusta precios y genera la cotización.
+            </p>
             {% endif %}
         </div>
         <div class="d-flex gap-2">
@@ -89,8 +386,11 @@
                 <i class="bi bi-eye me-1"></i> Ver detalle
             </a>
             {% else %}
-            <a href="{% url 'store:product_list' %}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Volver a productos
+            <a href="{% url 'store:event_portfolio_agenda' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-calendar2-event me-1"></i> Agenda de eventos
+            </a>
+            <a href="{% url 'store:quotation_list' %}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-arrow-left me-1"></i> Cotizaciones
             </a>
             {% endif %}
         </div>
@@ -176,6 +476,58 @@
                                 <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
                                 {{ form.notes }}
                             </div>
+                            {% if can_schedule_portfolio %}
+                            <div class="col-12">
+                              <div class="border rounded-3 p-3 bg-light" id="quote-schedule-card">
+                                <div class="form-check form-switch mb-0">
+                                  <input class="form-check-input" type="checkbox" role="switch"
+                                         id="schedule_now" name="schedule_now" value="1"
+                                         {% if schedule_defaults.enabled %}checked{% endif %}>
+                                  <label class="form-check-label fw-semibold" for="schedule_now">
+                                    <i class="bi bi-calendar-plus text-primary me-1"></i>
+                                    Agendar enseguida en Portafolio de eventos
+                                  </label>
+                                </div>
+                                <p class="small text-muted mb-0 mt-1 ps-4">
+                                  Combina cotización y agenda: al guardar se crea (o actualiza) el evento con ubicación, fecha y hora.
+                                  {% if schedule_defaults.has_booking %}
+                                  <span class="text-success">Esta cotización ya tiene agenda vinculada.</span>
+                                  {% endif %}
+                                </p>
+                                <div id="quote-schedule-fields" class="mt-3{% if not schedule_defaults.enabled %} d-none{% endif %}">
+                                  <div class="row g-3">
+                                    <div class="col-sm-6">
+                                      <label class="form-label fw-semibold" for="event_date">Fecha del evento *</label>
+                                      <input type="date" class="form-control" id="event_date" name="event_date"
+                                             value="{{ schedule_defaults.event_date }}">
+                                    </div>
+                                    <div class="col-sm-6">
+                                      <label class="form-label fw-semibold" for="event_time">Hora de inicio</label>
+                                      <input type="time" class="form-control" id="event_time" name="event_time"
+                                             value="{{ schedule_defaults.event_time }}">
+                                    </div>
+                                    <div class="col-12">
+                                      <label class="form-label fw-semibold" for="location_text">Ubicación / dirección *</label>
+                                      <input type="text" class="form-control" id="location_text" name="location_text"
+                                             value="{{ schedule_defaults.location_text }}"
+                                             placeholder="Ej: Salón Miramar, Blaz de Lezo" maxlength="500">
+                                    </div>
+                                    <div class="col-12">
+                                      <label class="form-label fw-semibold" for="maps_url">Google Maps (opcional)</label>
+                                      <input type="url" class="form-control" id="maps_url" name="maps_url"
+                                             value="{{ schedule_defaults.maps_url }}"
+                                             placeholder="https://maps.google.com/..." maxlength="500">
+                                    </div>
+                                    <div class="col-12">
+                                      <label class="form-label fw-semibold" for="schedule_notes">Notas del evento</label>
+                                      <textarea class="form-control" id="schedule_notes" name="schedule_notes" rows="2"
+                                                placeholder="Sabores, pasabocas, llegada, etc.">{{ schedule_defaults.notes }}</textarea>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -213,22 +565,105 @@
                             <button type="button" class="btn btn-sm btn-success" id="btn-focus-custom-extra">
                                 <i class="bi bi-pencil-square me-1"></i> Extra personalizado
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="collapse" data-bs-target="#portfolioPickCollapse" aria-expanded="false">
-                                <i class="bi bi-collection me-1"></i> Portafolio y adicionales
-                            </button>
                             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#addProductsCollapse" aria-expanded="false">
-                                <i class="bi bi-plus-circle me-1"></i> Agregar más productos
+                                <i class="bi bi-plus-circle me-1"></i> Catálogo técnico
                             </button>
                         </div>
                     </div>
                     <div class="card-body">
+                        <div id="pf-quote-toast" class="pf-quote-toast" role="status" aria-live="polite"></div>
+
+                        <div class="mb-3">
+                            <h6 class="pf-section-title">
+                              <i class="bi bi-collection text-success"></i> Paquetes
+                            </h6>
+                            <div class="pf-quote-list">
+                              {% for pkg in portfolio_packages %}
+                              <article class="pf-quote-card" data-card-kind="package" data-card-id="{{ pkg.id }}">
+                                {% if pkg.image_url %}
+                                <img class="pf-quote-card-img" src="{{ pkg.image_url }}" alt="{{ pkg.title }}">
+                                {% else %}
+                                <div class="pf-quote-card-img is-empty"><i class="bi bi-image"></i></div>
+                                {% endif %}
+                                <div class="pf-quote-card-body">
+                                  <h3 class="pf-quote-card-title">{{ pkg.title }}</h3>
+                                  <div class="pf-quote-card-meta">
+                                    {% if pkg.machine_name %}<i class="bi bi-cpu"></i> {{ pkg.machine_name }} · {% endif %}
+                                    {% if pkg.tank_count %}
+                                    <span class="text-primary">{{ pkg.tank_count }} sabor{{ pkg.tank_count|pluralize:"es" }}</span> ·
+                                    {% endif %}
+                                    <span class="pf-quote-card-price">{{ pkg.price|pesos_colombianos }}</span>
+                                  </div>
+                                </div>
+                                <div class="pf-quote-card-actions">
+                                  <div class="pf-quote-card-actions-row">
+                                    <button type="button"
+                                            class="btn btn-sm btn-dark btn-add-portfolio"
+                                            data-kind="package"
+                                            data-id="{{ pkg.id }}"
+                                            data-price="{{ pkg.price|floatformat:0 }}"
+                                            data-tank-count="{{ pkg.tank_count|default:0 }}"
+                                            data-title="{{ pkg.title|escape }}">
+                                      <i class="bi bi-plus-lg"></i> Agregar
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                              {% empty %}
+                              <p class="text-muted small mb-0">No hay paquetes activos. Configúralos en Portafolio.</p>
+                              {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6 class="pf-section-title">
+                              <i class="bi bi-stars text-warning"></i> Adicionales
+                            </h6>
+                            <div class="pf-quote-list">
+                              {% for ad in portfolio_addons %}
+                              <article class="pf-quote-card" data-card-kind="addon" data-card-id="{{ ad.id }}">
+                                {% if ad.image_url %}
+                                <img class="pf-quote-card-img" src="{{ ad.image_url }}" alt="{{ ad.title }}">
+                                {% else %}
+                                <div class="pf-quote-card-img is-empty"><i class="bi bi-plus-circle"></i></div>
+                                {% endif %}
+                                <div class="pf-quote-card-body">
+                                  <h3 class="pf-quote-card-title">{{ ad.title }}</h3>
+                                  <div class="pf-quote-card-meta">
+                                    <span class="pf-quote-card-price">{{ ad.price|pesos_colombianos }}</span>
+                                    {% if ad.price_label %} · {{ ad.price_label }}{% endif %}
+                                  </div>
+                                </div>
+                                <div class="pf-quote-card-actions">
+                                  <div class="pf-quote-card-actions-row">
+                                    <div class="pf-qty" data-role="qty-stepper">
+                                      <button type="button" class="pf-qty-minus" aria-label="Menos">−</button>
+                                      <input type="number" class="portfolio-qty" value="1" min="1" step="1" aria-label="Cantidad de {{ ad.title }}">
+                                      <button type="button" class="pf-qty-plus" aria-label="Más">+</button>
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-sm btn-dark btn-add-portfolio"
+                                            data-kind="addon"
+                                            data-id="{{ ad.id }}"
+                                            data-price="{{ ad.price|floatformat:0 }}">
+                                      <i class="bi bi-plus-lg"></i> Agregar
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                              {% empty %}
+                              <p class="text-muted small mb-0">No hay adicionales activos.</p>
+                              {% endfor %}
+                            </div>
+                        </div>
+
                         <div class="alert alert-light border py-2 px-3 small mb-3" id="custom-extra-hint">
                             <i class="bi bi-info-circle me-1 text-success"></i>
-                            ¿Necesitas un ítem que no está en el catálogo? Usa
+                            ¿Necesitas un ítem fuera del portafolio? Usa
                             <strong>Extra personalizado</strong> (transporte, instalación, fee, etc.).
                         </div>
-                        <!-- Extra personalizado (siempre visible) -->
-                        <div class="border rounded-3 p-3 mb-3 bg-light" id="addCustomExtraPanel">
+                        <!-- Extra personalizado -->
+                        <div class="border rounded-3 p-3 mb-3 bg-light d-none" id="addCustomExtraPanel">
                             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                                 <div class="fw-semibold">
                                     <i class="bi bi-pencil-square text-success me-1"></i>
@@ -256,51 +691,7 @@
                                 </div>
                             </div>
                             <div id="custom-extra-error" class="text-danger small mt-2 d-none"></div>
-                            <div class="form-text mt-2 mb-0">Después de agregarlo, puedes subir fotos en la línea del producto (hasta 4).</div>
-                        </div>
-
-                        <div class="collapse mb-3" id="portfolioPickCollapse">
-                            <div class="border rounded-3 p-3">
-                                <div class="row g-3">
-                                    <div class="col-lg-6">
-                                        <div class="fw-semibold mb-2">Paquetes del portafolio</div>
-                                        {% for pkg in portfolio_packages %}
-                                        <div class="d-flex gap-2 align-items-center border rounded p-2 mb-2">
-                                            {% if pkg.image_url %}
-                                            <img src="{{ pkg.image_url }}" alt="" class="rounded" style="width:54px;height:36px;object-fit:cover;">
-                                            {% endif %}
-                                            <div class="flex-grow-1 min-w-0">
-                                                <div class="fw-semibold small">{{ pkg.title }}</div>
-                                                {% if pkg.price_label %}<div class="text-muted" style="font-size:.75rem;">{{ pkg.price_label }}</div>{% endif %}
-                                            </div>
-                                            <input type="number" class="form-control form-control-sm portfolio-price" value="{{ pkg.price }}" min="0" step="1000" style="width:110px;" aria-label="Precio de {{ pkg.title }}">
-                                            <button type="button" class="btn btn-sm btn-dark btn-add-portfolio" data-kind="package" data-id="{{ pkg.id }}">Agregar</button>
-                                        </div>
-                                        {% empty %}
-                                        <p class="text-muted small mb-0">No hay paquetes activos.</p>
-                                        {% endfor %}
-                                    </div>
-                                    <div class="col-lg-6">
-                                        <div class="fw-semibold mb-2">Adicionales</div>
-                                        {% for ad in portfolio_addons %}
-                                        <div class="d-flex gap-2 align-items-center border rounded p-2 mb-2">
-                                            {% if ad.image_url %}
-                                            <img src="{{ ad.image_url }}" alt="" class="rounded" style="width:54px;height:36px;object-fit:cover;">
-                                            {% endif %}
-                                            <div class="flex-grow-1 min-w-0">
-                                                <div class="fw-semibold small">{{ ad.title }}</div>
-                                                {% if ad.price_label %}<div class="text-muted" style="font-size:.75rem;">{{ ad.price_label }}</div>{% endif %}
-                                            </div>
-                                            <input type="number" class="form-control form-control-sm portfolio-price" value="{{ ad.price }}" min="0" step="1000" style="width:110px;" aria-label="Precio de {{ ad.title }}">
-                                            <button type="button" class="btn btn-sm btn-outline-dark btn-add-portfolio" data-kind="addon" data-id="{{ ad.id }}">Agregar</button>
-                                        </div>
-                                        {% empty %}
-                                        <p class="text-muted small mb-0">No hay adicionales activos.</p>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                                <div class="form-text mt-1 mb-0">El precio se toma de la etiqueta del portafolio y puedes ajustarlo antes de agregar.</div>
-                            </div>
+                            <div class="form-text mt-2 mb-0">Después de agregarlo, puedes subir fotos en la línea (hasta 4).</div>
                         </div>
 
                         <div class="table-responsive">
@@ -330,8 +721,20 @@
                                                 {% endif %}
                                                 <div>
                                                     <strong>{{ item.display_name }}</strong>
-                                                    <br>
-                                                    <small class="text-muted">Extra personalizado</small>
+                                                    {% if item.flavors %}
+                                                    <div class="pf-line-flavors" title="Bases de granizado">
+                                                      {% for fl in item.flavors %}
+                                                      <span class="pf-line-flavor">
+                                                        {% if fl.image_url %}
+                                                        <img src="{{ fl.image_url }}" alt="{{ fl.name }}" loading="lazy">
+                                                        {% else %}
+                                                        <span class="pf-line-flavor-fallback"><i class="bi bi-droplet-half"></i></span>
+                                                        {% endif %}
+                                                        <span>{{ fl.name }}</span>
+                                                      </span>
+                                                      {% endfor %}
+                                                    </div>
+                                                    {% endif %}
                                                     {% include "store/partials/quotation_line_images.html" %}
                                                 </div>
                                                 {% elif item.line_image_urls %}
@@ -376,7 +779,7 @@
                                             <input type="number" name="quantity_{{ item.line_key }}" value="{{ item.quantity }}" min="1" class="form-control form-control-sm quantity-input" data-line-key="{{ item.line_key }}" style="width: 90px;">
                                         </td>
                                         <td>
-                                            <div class="input-group input-group-sm quote-discount-group" style="width: 150px;">
+                                            <div class="input-group input-group-sm quote-discount-group">
                                                 <input type="number"
                                                        name="discount_{{ item.line_key }}"
                                                        value="{{ item.discount_value|default:item.discount_percent|default:0 }}"
@@ -388,8 +791,7 @@
                                                        title="Descuento">
                                                 <select class="form-select discount-type-select"
                                                         data-line-key="{{ item.line_key }}"
-                                                        style="max-width: 62px;"
-                                                        title="Tipo de descuento">
+                                                        title="Tipo de descuento: % o $">
                                                     <option value="percent"{% if item.discount_type != 'amount' %} selected{% endif %}>%</option>
                                                     <option value="amount"{% if item.discount_type == 'amount' %} selected{% endif %}>$</option>
                                                 </select>
@@ -431,12 +833,20 @@
                             <a href="{% url 'store:quotation_edit_cancel' quotation_id=editing_quote.id %}" class="btn btn-outline-secondary">
                                 Cancelar
                             </a>
-                            <button type="submit" class="btn btn-primary">
-                                <i class="bi bi-check2-circle me-1"></i> Guardar cambios
+                            <button type="submit" class="btn btn-primary" id="quote-submit-btn"
+                                    data-label-plain="Guardar cambios"
+                                    data-label-schedule="Guardar y agendar"
+                                    data-icon-plain="bi-check2-circle"
+                                    data-icon-schedule="bi-calendar-check">
+                                <i class="bi bi-check2-circle me-1"></i> <span class="quote-submit-label">Guardar cambios</span>
                             </button>
                             {% else %}
-                            <button type="submit" class="btn btn-primary">
-                                <i class="bi bi-file-earmark-text me-1"></i> Generar cotización
+                            <button type="submit" class="btn btn-primary" id="quote-submit-btn"
+                                    data-label-plain="Generar cotización"
+                                    data-label-schedule="Generar y agendar"
+                                    data-icon-plain="bi-file-earmark-text"
+                                    data-icon-schedule="bi-calendar-plus">
+                                <i class="bi bi-file-earmark-text me-1"></i> <span class="quote-submit-label">Generar cotización</span>
                             </button>
                             {% endif %}
                         </div>
@@ -445,6 +855,58 @@
         </div>
     </div>
             </form>
+
+    <div class="modal fade" id="pfFlavorModal" tabindex="-1" aria-labelledby="pfFlavorModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <h5 class="modal-title" id="pfFlavorModalLabel">Bases de granizado</h5>
+              <div class="small text-muted" id="pf-flavor-package-name"></div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-3" id="pf-flavor-hint">
+              Elige exactamente <strong id="pf-flavor-needed">0</strong> sabor(es) — uno por tanque.
+            </p>
+            {% if portfolio_flavor_groups %}
+              {% for group in portfolio_flavor_groups %}
+              <div class="pf-flavor-group">
+                <h6>{{ group.name }}</h6>
+                <div class="pf-flavor-grid">
+                  {% for flavor in group.products %}
+                  <label class="pf-flavor-option" data-flavor-option>
+                    <input type="checkbox" value="{{ flavor.id }}" data-flavor-check data-flavor-name="{{ flavor.name|escape }}">
+                    {% if flavor.image_url %}
+                    <img class="pf-flavor-img" src="{{ flavor.image_url }}" alt="{{ flavor.name }}" loading="lazy">
+                    {% else %}
+                    <div class="pf-flavor-img is-empty" aria-hidden="true"><i class="bi bi-cup-straw"></i></div>
+                    {% endif %}
+                    <span class="pf-flavor-body">
+                      <span class="pf-flavor-check" aria-hidden="true"></span>
+                      <span class="pf-flavor-name">{{ flavor.name }}</span>
+                    </span>
+                  </label>
+                  {% endfor %}
+                </div>
+              </div>
+              {% endfor %}
+            {% else %}
+              <div class="alert alert-warning mb-0">
+                No hay bases de granizado publicadas en el catálogo. Agrégalas como productos en categorías “Base de Granizado…”.
+              </div>
+            {% endif %}
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-primary" id="pf-flavor-confirm">
+              <i class="bi bi-check2 me-1"></i> Confirmar sabores
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div class="row">
         <div class="col-12">
@@ -662,8 +1124,11 @@
     {% endif %}
 </div>
 
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
-// Toggle cliente existente / no registrado
+// Toggle cliente existente / no registrado + agenda en cotización
 document.addEventListener('DOMContentLoaded', function() {
   const quoteForm = document.getElementById('quotation-form');
   if (quoteForm) {
@@ -695,6 +1160,35 @@ document.addEventListener('DOMContentLoaded', function() {
   if (existingRadio) existingRadio.addEventListener('change', syncClientMode);
   if (unregisteredRadio) unregisteredRadio.addEventListener('change', syncClientMode);
   syncClientMode();
+
+  const scheduleToggle = document.getElementById('schedule_now');
+  const scheduleFields = document.getElementById('quote-schedule-fields');
+  const submitBtn = document.getElementById('quote-submit-btn');
+  const eventDate = document.getElementById('event_date');
+  const locationText = document.getElementById('location_text');
+
+  function syncScheduleUi() {
+    const on = !!(scheduleToggle && scheduleToggle.checked);
+    if (scheduleFields) scheduleFields.classList.toggle('d-none', !on);
+    if (eventDate) eventDate.required = on;
+    if (locationText) locationText.required = on;
+    if (submitBtn) {
+      const label = submitBtn.querySelector('.quote-submit-label');
+      const icon = submitBtn.querySelector('i');
+      const plain = submitBtn.getAttribute('data-label-plain') || '';
+      const sched = submitBtn.getAttribute('data-label-schedule') || '';
+      const iconPlain = submitBtn.getAttribute('data-icon-plain') || 'bi-file-earmark-text';
+      const iconSched = submitBtn.getAttribute('data-icon-schedule') || 'bi-calendar-plus';
+      if (label) label.textContent = on ? sched : plain;
+      if (icon) {
+        icon.className = 'bi me-1 ' + (on ? iconSched : iconPlain);
+      }
+    }
+  }
+  if (scheduleToggle) {
+    scheduleToggle.addEventListener('change', syncScheduleUi);
+    syncScheduleUi();
+  }
 });
 
 // DPA Colombia (Departamento -> Ciudad) para cliente no registrado
@@ -811,10 +1305,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const disc = Number(item.discount_value != null ? item.discount_value : (item.discount_percent || 0));
         const listPrice = Number(item.list_unit_price || 0);
         return (
-            '<div class="input-group input-group-sm quote-discount-group" style="width:150px;">' +
+            '<div class="input-group input-group-sm quote-discount-group">' +
             '<input type="number" name="discount_' + lineKey + '" value="' + disc + '" min="0" step="0.01" ' +
             'class="form-control discount-input" data-line-key="' + lineKey + '" data-list-price="' + listPrice + '" title="Descuento">' +
-            '<select class="form-select discount-type-select" data-line-key="' + lineKey + '" style="max-width:62px;" title="Tipo de descuento">' +
+            '<select class="form-select discount-type-select" data-line-key="' + lineKey + '" title="Tipo de descuento: % o $">' +
             '<option value="percent"' + (dtype === 'percent' ? ' selected' : '') + '>%</option>' +
             '<option value="amount"' + (dtype === 'amount' ? ' selected' : '') + '>$</option>' +
             '</select></div>'
@@ -824,22 +1318,19 @@ document.addEventListener('DOMContentLoaded', function() {
     window.__quoteLineFiles = window.__quoteLineFiles || {};
 
     function lineImagesHtml(item, lineKey) {
+        // La miniatura principal ya muestra la foto; no la repetimos abajo.
+        // Solo ofrecemos subir si la línea no tiene ninguna imagen.
         const urls = item.line_image_urls || [];
-        let thumbs = '';
-        urls.forEach(function (url) {
-            thumbs += '<img src="' + String(url).replace(/"/g, '&quot;') + '" alt="" class="rounded border me-1 mb-1" style="width:42px;height:42px;object-fit:cover;">';
-        });
-        const hint = urls.length
-            ? 'Ya hay fotos. Si eliges otras, reemplazan las actuales.'
-            : 'JPG, PNG o WEBP · máximo 4';
-        return '<div class="quote-line-images">' + thumbs +
+        const hasMain = urls.length || item.image_url;
+        if (hasMain) return '';
+        return '<div class="quote-line-images">' +
             '<label class="quote-img-btn">' +
             '<i class="bi bi-images" aria-hidden="true"></i>' +
             '<span class="quote-img-btn-text">Fotos del producto</span>' +
             '<input type="file" name="line_images_' + lineKey + '" data-line-key="' + lineKey + '" ' +
             'class="line-images-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>' +
             '</label>' +
-            '<div class="quote-img-status">' + hint + '</div></div>';
+            '<div class="quote-img-status">JPG, PNG o WEBP · máximo 4</div></div>';
     }
 
     function updateLineImageLabel(input) {
@@ -900,12 +1391,35 @@ document.addEventListener('DOMContentLoaded', function() {
                     ? '<div class="small text-muted text-decoration-line-through">' + fmtCOP(item.list_unit_price) + '</div>' + fmtCOP(item.unit_price)
                     : fmtCOP(item.unit_price);
                 const periodHint = item.period_label ? ' · Alquiler' : '';
-                const categoryLabel = isCustom ? 'Extra personalizado' : ((item.category || '') + periodHint);
+                const categoryLabel = isCustom ? '' : ((item.category || '') + periodHint);
                 const safeName = String(item.name || 'Extra').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const flavorRows = Array.isArray(item.flavors) && item.flavors.length
+                    ? item.flavors
+                    : (Array.isArray(item.flavor_names) ? item.flavor_names.map(function(n, i) {
+                        return {
+                            name: n,
+                            image_url: (item.flavor_images && item.flavor_images[i]) || '',
+                        };
+                      }) : []);
+                const flavorHtml = flavorRows.length
+                    ? '<div class="pf-line-flavors" title="Bases de granizado">'
+                        + flavorRows.map(function(fl) {
+                            const safe = String(fl.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const img = fl.image_url
+                                ? '<img src="' + String(fl.image_url).replace(/"/g, '&quot;') + '" alt="' + safe + '" loading="lazy">'
+                                : '<span class="pf-line-flavor-fallback"><i class="bi bi-droplet-half"></i></span>';
+                            return '<span class="pf-line-flavor">' + img + '<span>' + safe + '</span></span>';
+                          }).join('')
+                        + '</div>'
+                    : '';
+                const metaHtml = categoryLabel
+                    ? '<br><small class="text-muted">' + categoryLabel + '</small>'
+                    : '';
                 const tr = document.createElement('tr');
                 tr.innerHTML =
                     '<td><div class="d-flex align-items-start">' + img +
-                    '<div><strong>' + safeName + '</strong><br><small class="text-muted">' + categoryLabel + '</small>' +
+                    '<div><strong>' + safeName + '</strong>' + metaHtml
+                    + flavorHtml +
                     lineImagesHtml(item, lineKey) + '</div></div></td>' +
                     '<td><input type="number" name="quantity_' + lineKey + '" value="' + item.qty + '" min="1" class="form-control form-control-sm quantity-input" data-line-key="' + lineKey + '" style="width:90px;"></td>' +
                     '<td>' + discountControlsHtml(lineKey, item) + '</td>' +
@@ -1116,14 +1630,131 @@ document.addEventListener('DOMContentLoaded', function() {
         addCustomBtn.addEventListener('click', submitCustomExtra);
     }
 
-    document.addEventListener('click', function(e) {
-        const btn = e.target.closest('.btn-add-portfolio');
-        if (!btn) return;
-        const row = btn.closest('.d-flex');
-        const priceEl = row ? row.querySelector('.portfolio-price') : null;
-        let unitPrice = parseFloat(String(priceEl && priceEl.value || '0').replace(',', '.'));
+    function pfToast(message) {
+        const box = document.getElementById('pf-quote-toast');
+        if (!box) return;
+        box.textContent = message || 'Agregado';
+        box.classList.add('show');
+        clearTimeout(box._timer);
+        box._timer = setTimeout(function() { box.classList.remove('show'); }, 1800);
+    }
+
+    function readPortfolioQty(card) {
+        const qtyEl = card ? card.querySelector('.portfolio-qty') : null;
+        let qty = parseInt(qtyEl && qtyEl.value, 10);
+        if (isNaN(qty) || qty < 1) qty = 1;
+        return qty;
+    }
+
+    function readPortfolioPrice(btn) {
+        let unitPrice = parseFloat(String(btn.dataset.price || '0').replace(',', '.'));
         if (isNaN(unitPrice) || unitPrice < 0) unitPrice = 0;
+        return unitPrice;
+    }
+
+    var pfFlavorState = { btn: null, card: null, tankCount: 0, modal: null };
+    (function initFlavorModal() {
+        var modalEl = document.getElementById('pfFlavorModal');
+        if (!modalEl || !window.bootstrap) return;
+        pfFlavorState.modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+        function selectedFlavorChecks() {
+            return Array.prototype.slice.call(document.querySelectorAll('[data-flavor-check]:checked'));
+        }
+
+        function syncFlavorUi() {
+            var needed = pfFlavorState.tankCount || 0;
+            var selected = selectedFlavorChecks();
+            document.querySelectorAll('[data-flavor-option]').forEach(function(lab) {
+                var box = lab.querySelector('[data-flavor-check]');
+                lab.classList.toggle('is-selected', !!(box && box.checked));
+                if (box && !box.checked && selected.length >= needed) {
+                    box.disabled = true;
+                } else if (box) {
+                    box.disabled = false;
+                }
+            });
+            var hint = document.getElementById('pf-flavor-hint');
+            if (hint) {
+                hint.classList.toggle('is-error', selected.length !== needed);
+            }
+        }
+
+        document.querySelectorAll('[data-flavor-check]').forEach(function(box) {
+            box.addEventListener('change', syncFlavorUi);
+        });
+
+        var confirmBtn = document.getElementById('pf-flavor-confirm');
+        if (confirmBtn) {
+            confirmBtn.addEventListener('click', function() {
+                var needed = pfFlavorState.tankCount || 0;
+                var selected = selectedFlavorChecks();
+                if (selected.length !== needed) {
+                    var hint = document.getElementById('pf-flavor-hint');
+                    if (hint) hint.classList.add('is-error');
+                    window.alert('Debes elegir exactamente ' + needed + ' sabor' + (needed === 1 ? '' : 'es') + '.');
+                    return;
+                }
+                var ids = selected.map(function(el) { return el.value; });
+                if (pfFlavorState.modal) pfFlavorState.modal.hide();
+                postPortfolioAdd(pfFlavorState.btn, pfFlavorState.card, ids);
+            });
+        }
+
+        pfFlavorState.sync = syncFlavorUi;
+        pfFlavorState.reset = function() {
+            document.querySelectorAll('[data-flavor-check]').forEach(function(box) {
+                box.checked = false;
+                box.disabled = false;
+            });
+            document.querySelectorAll('[data-flavor-option]').forEach(function(lab) {
+                lab.classList.remove('is-selected');
+            });
+            var hint = document.getElementById('pf-flavor-hint');
+            if (hint) hint.classList.remove('is-error');
+        };
+    })();
+
+    function openFlavorPicker(btn, card, tankCount) {
+        pfFlavorState.btn = btn;
+        pfFlavorState.card = card;
+        pfFlavorState.tankCount = tankCount;
+        if (pfFlavorState.reset) pfFlavorState.reset();
+        var neededEl = document.getElementById('pf-flavor-needed');
+        if (neededEl) neededEl.textContent = String(tankCount);
+        var pkgName = document.getElementById('pf-flavor-package-name');
+        if (pkgName) {
+            pkgName.textContent = (btn.dataset.title || 'Paquete') + ' · '
+                + tankCount + ' tanque' + (tankCount === 1 ? '' : 's');
+        }
+        var hint = document.getElementById('pf-flavor-hint');
+        if (hint) {
+            hint.innerHTML = 'Elige exactamente <strong>' + tankCount + '</strong> sabor'
+                + (tankCount === 1 ? '' : 'es') + ' — uno por tanque.';
+        }
+        if (pfFlavorState.sync) pfFlavorState.sync();
+        if (pfFlavorState.modal) {
+            pfFlavorState.modal.show();
+        } else {
+            window.alert('Elige ' + tankCount + ' sabores en el catálogo de bases.');
+        }
+    }
+
+    function postPortfolioAdd(btn, card, flavorIds) {
+        if (!btn) return;
+        const unitPrice = readPortfolioPrice(btn);
+        const qty = btn.dataset.kind === 'addon' ? readPortfolioQty(card) : 1;
         btn.disabled = true;
+        if (card) card.classList.add('is-adding');
+        const body = new URLSearchParams({
+            kind: btn.dataset.kind || '',
+            id: btn.dataset.id || '',
+            unit_price: String(unitPrice),
+            qty: String(qty),
+        });
+        (flavorIds || []).forEach(function(fid) {
+            body.append('flavor_ids', String(fid));
+        });
         fetch("{% url 'store:quotation_ajax_add_portfolio' %}", {
             method: 'POST',
             headers: {
@@ -1131,23 +1762,53 @@ document.addEventListener('DOMContentLoaded', function() {
                 'X-Requested-With': 'XMLHttpRequest',
                 'Content-Type': 'application/x-www-form-urlencoded',
             },
-            body: new URLSearchParams({
-                kind: btn.dataset.kind || '',
-                id: btn.dataset.id || '',
-                unit_price: String(unitPrice),
-                qty: '1',
-            }),
-        }).then(function(r) { return r.json(); }).then(function(payload) {
-            if (payload && payload.error) {
-                window.alert(payload.error);
+            body: body,
+        }).then(function(r) { return r.json().then(function(payload) { return { ok: r.ok, payload: payload }; }); }).then(function(res) {
+            const payload = res.payload || {};
+            if (!res.ok || payload.error) {
+                window.alert(payload.error || 'No se pudo agregar.');
                 return;
             }
             renderQuote(payload);
+            const flavors = payload.flavor_names || [];
+            pfToast(flavors.length
+                ? ('Agregado · ' + flavors.join(', '))
+                : (qty > 1 ? ('Agregado ×' + qty) : 'Agregado a la cotización'));
+            if (card) {
+                card.classList.add('is-just-added');
+                setTimeout(function() { card.classList.remove('is-just-added'); }, 1200);
+            }
         }).catch(function() {
             window.alert('No se pudo agregar. Intenta de nuevo.');
         }).finally(function() {
             btn.disabled = false;
+            if (card) card.classList.remove('is-adding');
         });
+    }
+
+    document.addEventListener('click', function(e) {
+        const minus = e.target.closest('.pf-qty-minus');
+        const plus = e.target.closest('.pf-qty-plus');
+        if (minus || plus) {
+            const stepper = (minus || plus).closest('[data-role="qty-stepper"]');
+            const input = stepper ? stepper.querySelector('.portfolio-qty') : null;
+            if (!input) return;
+            let qty = parseInt(input.value, 10);
+            if (isNaN(qty) || qty < 1) qty = 1;
+            qty = minus ? Math.max(1, qty - 1) : qty + 1;
+            input.value = String(qty);
+            return;
+        }
+
+        const btn = e.target.closest('.btn-add-portfolio');
+        if (!btn) return;
+        const card = btn.closest('.pf-quote-card');
+        const tankCount = parseInt(btn.dataset.tankCount || '0', 10) || 0;
+        if (btn.dataset.kind === 'package' && tankCount > 0) {
+            openFlavorPicker(btn, card, tankCount);
+            return;
+        }
+        postPortfolioAdd(btn, card, []);
     });
     ['custom-extra-name', 'custom-extra-price', 'custom-extra-qty'].forEach(function(id) {
         const el = document.getElementById(id);
@@ -1164,7 +1825,10 @@ document.addEventListener('DOMContentLoaded', function() {
         focusCustomBtn.addEventListener('click', function() {
             const panel = document.getElementById('addCustomExtraPanel');
             const nameEl = document.getElementById('custom-extra-name');
-            if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (panel) {
+                panel.classList.remove('d-none');
+                panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
             if (nameEl) nameEl.focus();
         });
     }

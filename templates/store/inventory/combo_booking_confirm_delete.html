@@ -1,22 +1,22 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 
 {% block title %}Eliminar agendamiento · MixLab{% endblock %}
 
-{% block content %}
+{% block operations_content %}
 <div class="container my-4" style="max-width: 560px;">
-  <a href="{{ next_url }}" class="text-decoration-none small text-muted">
-    <i class="bi bi-arrow-left"></i> Volver
-  </a>
-
-  <h1 class="h4 fw-bold mt-2 mb-1 text-danger">Eliminar agendamiento</h1>
-  <p class="text-muted small mb-3">
-    Esta acción quita el evento del calendario del combo. No se puede deshacer.
-  </p>
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Acción irreversible</p>
+      <h1 class="ops-title">Eliminar agendamiento</h1>
+      <p class="ops-subtitle">Esta acción quita el evento de la agenda del Portafolio de eventos y no se puede deshacer.</p>
+    </div>
+    <div class="ops-head-actions"><a href="{{ next_url }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver</a></div>
+  </header>
 
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
-      <div class="small text-muted">Combo</div>
-      <div class="fw-semibold mb-2">{{ combo.name }}</div>
+      <div class="small text-muted">Agenda</div>
+      <div class="fw-semibold mb-2">Portafolio de eventos{% if combo.name %} · {{ combo.name }}{% endif %}</div>
       <div class="small text-muted">Cliente</div>
       <div class="fw-semibold">{{ booking.client_name|default:"—" }}</div>
       {% if booking.client_phone %}

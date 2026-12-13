@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'store/operations_base.html' %}
 {% load static %}
 
 {% block title %}Editar cliente - Manager{% endblock %}
 
-{% block content %}
-<div class="container my-5">
+{% block operations_content %}
+<div class="container">
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb mb-0 small">
             <li class="breadcrumb-item"><a href="{% url 'store:client_list' %}">Clientes</a></li>
@@ -15,8 +15,14 @@
 
     <div class="row justify-content-center">
         <div class="col-12 col-md-8 col-lg-5">
-            <h2 class="h6 mb-4 text-muted fw-normal">Editar cliente: {{ client.username }}</h2>
-            <form method="post" action="">
+            <header class="ops-page-head">
+                <div>
+                    <p class="ops-eyebrow">Clientes</p>
+                    <h1 class="ops-title">Editar cliente</h1>
+                    <p class="ops-subtitle">{{ client.username }}</p>
+                </div>
+            </header>
+            <form method="post" action="" class="card ops-card p-4">
                 {% csrf_token %}
                 {% if form.non_field_errors %}
                 <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
@@ -80,6 +86,9 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block ops_extra_js %}
 <script>
 // DPA Colombia (Departamento -> Ciudad) usando JSON
 document.addEventListener('DOMContentLoaded', function() {

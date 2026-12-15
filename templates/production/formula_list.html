@@ -1,0 +1,26 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div><p class="ops-eyebrow">Producción</p><h1 class="ops-title">Formulaciones</h1></div>
+    <div class="ops-head-actions"><a class="btn btn-dark btn-sm" href="{% url 'production:formula_create' %}">Nueva</a></div>
+  </header>
+  <div class="card ops-card"><div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Código</th><th>Nombre</th><th>Base</th><th>Estado</th><th>Costo est.</th><th></th></tr></thead>
+      <tbody>
+      {% for f in formulas %}
+        <tr>
+          <td>{{ f.code }}</td>
+          <td>{{ f.name }}</td>
+          <td>{{ f.base_qty }} {{ f.base_uom.code }}</td>
+          <td>{{ f.get_status_display }}</td>
+          <td>${{ f.estimated_cost|floatformat:0 }}</td>
+          <td class="text-end"><a href="{% url 'production:formula_detail' f.pk %}">Ver</a></td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Sin formulaciones</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
+{% endblock %}

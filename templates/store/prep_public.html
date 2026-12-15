@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% load static %}
 
 {% block title %}{{ title }} · MixLab{% endblock %}
@@ -30,7 +30,7 @@
 {% block site_footer %}
 <footer class="prep-footer">
   <div class="prep-footer-inner">
-    <span>{{ settings_obj.company_legal_name|default:"MIXLAB SAS" }} · Preparación de eventos</span>
+    <span>{{ settings_obj.company_legal_name|default:"MIXLAB" }} · Preparación de eventos</span>
     <div class="prep-footer-links">
       <a href="{% url 'store:portfolio_public' %}">Portafolio</a>
       <a href="{% url 'store:event_landing' %}">Eventos</a>

@@ -1,0 +1,51 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Producción</p>
+      <h1 class="ops-title">Insumos</h1>
+    </div>
+    <div class="ops-head-actions">
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:movement_list' %}">Kardex</a>
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:adjustment_create' %}">Ajuste</a>
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:purchase_create' %}">Compra</a>
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:supplier_list' %}">Proveedores</a>
+      <a class="btn btn-dark btn-sm" href="{% url 'production:material_create' %}">Nuevo insumo</a>
+    </div>
+  </header>
+  <div class="card ops-filter-card mb-3">
+    <form class="row g-2 align-items-end" method="get">
+      <div class="col-md-4"><label class="form-label small">Buscar</label><input class="form-control" name="q" value="{{ q }}"></div>
+      <div class="col-md-4"><label class="form-label small">Categoría</label>
+        <select class="form-select" name="category">
+          <option value="">Todas</option>
+          {% for val,label in categories %}<option value="{{ val }}" {% if category == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><button class="btn btn-dark w-100">Filtrar</button></div>
+    </form>
+  </div>
+  <div class="card ops-card">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead><tr><th>Código</th><th>Nombre</th><th>Stock</th><th>Mín.</th><th>Costo WAC</th><th></th></tr></thead>
+        <tbody>
+        {% for m in materials %}
+          <tr class="{% if m.is_low_stock %}table-warning{% endif %}">
+            <td>{{ m.code }}</td>
+            <td>{{ m.name }}</td>
+            <td>{{ m.qty_on_hand }} {{ m.consume_uom.code }}</td>
+            <td>{{ m.min_stock }}</td>
+            <td>${{ m.avg_unit_cost|floatformat:2 }}</td>
+            <td class="text-end"><a href="{% url 'production:material_detail' m.pk %}">Ver</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-4">Sin insumos. Crea el primero o carga UoM con <code>seed_production_uom</code>.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

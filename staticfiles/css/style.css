@@ -463,6 +463,24 @@ section {
     box-shadow: 0 8px 20px rgba(15, 111, 255, 0.28);
 }
 
+.btn-nav-ops {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8rem;
+}
+
+@media (max-width: 1199.98px) {
+    .btn-nav-ops span {
+        display: none;
+    }
+    .btn-nav-ops {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 999px;
+    }
+}
+
 .dropdown-menu-premium {
     border: 1px solid rgba(15, 111, 255, 0.08);
     border-radius: 14px;

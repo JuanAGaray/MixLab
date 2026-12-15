@@ -1,0 +1,53 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">{{ order.get_status_display }}</p>
+      <h1 class="ops-title">{{ order.order_number }}</h1>
+      <p class="ops-subtitle">{{ order.formula_version.formula.name }} v{{ order.formula_version.version }} · {{ order.operator }}</p>
+    </div>
+    <div class="ops-head-actions">
+      {% if order.status == 'in_progress' %}
+      <a class="btn btn-dark btn-sm" href="{% url 'production:prep_finish' order.pk %}">Finalizar</a>
+      {% endif %}
+      {% if is_admin and order.status != 'finished' and not order.inventory_applied %}
+      <form method="post" action="{% url 'production:order_cancel' order.pk %}" class="d-inline">{% csrf_token %}
+        <button class="btn btn-outline-danger btn-sm">Cancelar</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <div class="row g-3">
+    <div class="col-md-4"><div class="card ops-card"><div class="card-body">
+      <div class="small text-muted">Planificado</div><div class="fs-5 fw-bold">{{ order.planned_qty }} {{ order.uom.code }}</div>
+      <div class="small text-muted mt-2">Real</div><div class="fs-5 fw-bold">{{ order.actual_qty|default:"—" }}</div>
+    </div></div></div>
+    <div class="col-md-4"><div class="card ops-card"><div class="card-body">
+      <div class="small text-muted">Costo materiales</div><div class="fs-5 fw-bold">${{ order.materials_cost }}</div>
+      <div class="small text-muted mt-2">Costo unitario</div><div class="fs-5 fw-bold">${{ order.unit_cost }}</div>
+    </div></div></div>
+    <div class="col-md-4"><div class="card ops-card"><div class="card-body">
+      {% if batch %}
+      <div class="small text-muted">Lote</div><div class="fs-5 fw-bold">{{ batch.code }}</div>
+      <div class="small">{{ batch.product.name }} · +{{ batch.quantity }}</div>
+      {% else %}<p class="text-muted mb-0">Sin lote aún</p>{% endif %}
+    </div></div></div>
+  </div>
+  <div class="card ops-card mt-3"><div class="card-body">
+    <h2 class="h6">Consumos</h2>
+    <table class="table table-sm"><thead><tr><th>Ítem</th><th>Plan</th><th>Real</th><th>Costo</th></tr></thead>
+    <tbody>
+    {% for c in consumptions %}
+      <tr>
+        <td>{% if c.raw_material %}{{ c.raw_material.name }}{% else %}{{ c.component_product.name }}{% endif %}</td>
+        <td>{{ c.planned_qty }} {{ c.uom.code }}</td>
+        <td>{{ c.actual_qty|default:"—" }}</td>
+        <td>${{ c.total_cost }}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    {% if order.observations %}<p class="small text-muted mb-0">{{ order.observations }}</p>{% endif %}
+  </div></div>
+</div>
+{% endblock %}

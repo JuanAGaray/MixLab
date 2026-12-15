@@ -39,6 +39,20 @@
       <i class="bi bi-geo-alt"></i><span>Máquinas</span>
     </a>
 
+    <span class="ops-nav-label">Producción</span>
+    <a class="{% if current == 'dashboard' and request.resolver_match.app_name == 'production' %}active{% endif %}" href="{% url 'production:dashboard' %}">
+      <i class="bi bi-speedometer2"></i><span>Panel producción</span>
+    </a>
+    <a class="{% if 'formula' in current %}active{% endif %}" href="{% url 'production:formula_list' %}">
+      <i class="bi bi-journal-richtext"></i><span>Formulaciones</span>
+    </a>
+    <a class="{% if current == 'prep_home' or current == 'prep_wizard' or current == 'prep_finish' or current == 'order_list' or current == 'order_detail' %}active{% endif %}" href="{% url 'production:prep_home' %}">
+      <i class="bi bi-droplet-half"></i><span>Preparaciones</span>
+    </a>
+    <a class="{% if 'material' in current or current == 'purchase_create' or current == 'adjustment_create' or current == 'movement_list' or current == 'supplier_list' or current == 'supplier_create' %}active{% endif %}" href="{% url 'production:material_list' %}">
+      <i class="bi bi-box-seam"></i><span>Insumos</span>
+    </a>
+
     <span class="ops-nav-label">Control</span>
     <a class="{% if current == 'sales_list' %}active{% endif %}" href="{% url 'store:sales_list' %}">
       <i class="bi bi-graph-up-arrow"></i><span>Ventas</span>
@@ -95,6 +109,11 @@
       <a href="{% url 'store:inventory_equipment' %}"><i class="bi bi-tools"></i><span>Equipos individuales</span></a>
       <a href="{% url 'store:event_portfolio_agenda' %}"><i class="bi bi-calendar2-event"></i><span>Paquete de Eventos</span></a>
       <a href="{% url 'store:machine_city_stock' %}"><i class="bi bi-geo-alt"></i><span>Máquinas</span></a>
+      <span class="ops-nav-label">Producción</span>
+      <a href="{% url 'production:dashboard' %}"><i class="bi bi-speedometer2"></i><span>Panel producción</span></a>
+      <a href="{% url 'production:formula_list' %}"><i class="bi bi-journal-richtext"></i><span>Formulaciones</span></a>
+      <a href="{% url 'production:prep_home' %}"><i class="bi bi-droplet-half"></i><span>Preparaciones</span></a>
+      <a href="{% url 'production:material_list' %}"><i class="bi bi-box-seam"></i><span>Insumos</span></a>
       <span class="ops-nav-label">Control</span>
       <a href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up-arrow"></i><span>Ventas</span></a>
       <a href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i><span>Finanzas</span></a>

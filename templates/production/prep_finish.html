@@ -1,0 +1,21 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3" style="max-width:640px">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">{{ order.order_number }}</p>
+      <h1 class="ops-title">Registrar producción real</h1>
+      <p class="ops-subtitle">Planificado: {{ order.planned_qty }} {{ order.uom.code }} · Insumos ya descontados</p>
+    </div>
+  </header>
+  <div class="card ops-card"><div class="card-body">
+    <form method="post" class="row g-3">{% csrf_token %}
+      {% for field in form %}
+      <div class="col-12"><label class="form-label small">{{ field.label }}</label>{{ field }}</div>
+      {% endfor %}
+      <div class="col-12"><button class="btn btn-dark">Finalizar y crear lote</button></div>
+    </form>
+  </div></div>
+</div>
+<style>.ops-card input,.ops-card textarea{width:100%;padding:.45rem .6rem;border:1px solid #e5e7eb;border-radius:.5rem}</style>
+{% endblock %}

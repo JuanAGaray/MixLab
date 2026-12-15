@@ -74,7 +74,18 @@ class Product(models.Model):
         help_text='Costo de compra del producto',
         verbose_name='Costo de Compra'
     )
-    stock = models.PositiveIntegerField(default=0, verbose_name='Stock')
+    stock = models.DecimalField(
+        max_digits=18,
+        decimal_places=6,
+        default=Decimal('0'),
+        validators=[MinValueValidator(Decimal('0'))],
+        verbose_name='Stock',
+    )
+    is_produced = models.BooleanField(
+        default=False,
+        verbose_name='Producto fabricado',
+        help_text='Si está activo, el stock puede aumentar por órdenes de producción.',
+    )
     available = models.BooleanField(default=True, verbose_name='Disponible')
     image = models.ImageField(upload_to='products/', blank=True, null=True, verbose_name='Imagen principal')
     keywords = models.CharField(
@@ -577,8 +588,9 @@ class ProductImage(models.Model):
 class ProductVariation(models.Model):
     """Product variations (flavor, size, presentation, etc.)"""
     VARIATION_TYPE_CHOICES = [
-        ('flavor', 'Sabor'),
+        ('capacity', 'Capacidad'),
         ('size', 'Tamaño'),
+        ('flavor', 'Sabor'),
         ('presentation', 'Presentación'),
         ('other', 'Otro'),
     ]
@@ -600,6 +612,21 @@ class ProductVariation(models.Model):
         help_text='Ej: Fresa, Grande, Botella 500ml',
         verbose_name='Valor'
     )
+    description = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Descripción',
+        help_text='Detalle comercial de esta variante (capacidad, incluye, etc.).',
+    )
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('0.00'))],
+        verbose_name='Precio de venta',
+        help_text='Precio propio de esta variante. Si está vacío, se usa el precio base del producto.',
+    )
     price_modifier = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -612,8 +639,10 @@ class ProductVariation(models.Model):
     sku = models.CharField(
         max_length=50,
         blank=True,
+        null=True,
         unique=True,
-        help_text='Código único del producto',
+        default=None,
+        help_text='Código único del producto. Vacío = sin SKU (permitido en varias variantes).',
         verbose_name='SKU'
     )
     image = models.ImageField(upload_to='products/variations/', blank=True, null=True, verbose_name='Imagen')
@@ -629,10 +658,19 @@ class ProductVariation(models.Model):
     def __str__(self):
         return f"{self.product.name} - {self.name}: {self.value}"
 
+    def save(self, *args, **kwargs):
+        # '' choca con unique en PostgreSQL; NULL sí permite varias sin SKU.
+        if self.sku is not None and not str(self.sku).strip():
+            self.sku = None
+        super().save(*args, **kwargs)
+
     @property
     def final_price(self):
-        """Calculate final price including modifier"""
-        return self.product.price + self.price_modifier
+        """Precio de la variante: propio si existe; si no, base + modificador."""
+        if self.price is not None:
+            return Decimal(str(self.price))
+        base = Decimal(str(getattr(self.product, 'price', 0) or 0))
+        return base + Decimal(str(self.price_modifier or 0))
 
 
 class ProductVariationImage(models.Model):
@@ -745,6 +783,14 @@ class CartItem(models.Model):
     """Items in shopping cart"""
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items', verbose_name='Carrito')
     product = models.ForeignKey(Product, on_delete=models.CASCADE, verbose_name='Producto')
+    variation = models.ForeignKey(
+        'ProductVariation',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cart_items',
+        verbose_name='Variante',
+    )
     quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)], verbose_name='Cantidad')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -752,15 +798,37 @@ class CartItem(models.Model):
     class Meta:
         verbose_name = 'Item de Carrito'
         verbose_name_plural = 'Items de Carrito'
-        unique_together = [['cart', 'product']]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cart', 'product'],
+                condition=models.Q(variation__isnull=True),
+                name='uniq_cart_product_novar',
+            ),
+            models.UniqueConstraint(
+                fields=['cart', 'product', 'variation'],
+                condition=models.Q(variation__isnull=False),
+                name='uniq_cart_product_variation',
+            ),
+        ]
 
     def __str__(self):
-        return f"{self.quantity}x {self.product.name} en {self.cart}"
+        return f"{self.quantity}x {self.display_name} en {self.cart}"
+
+    @property
+    def display_name(self):
+        if self.variation_id:
+            return f'{self.product.name} · {self.variation.value}'
+        return self.product.name
+
+    @property
+    def unit_price(self):
+        if self.variation_id:
+            return Decimal(str(self.variation.final_price or 0))
+        return self.product.selling_price
 
     @property
     def subtotal(self):
-        """Calculate subtotal for this item (uses selling_price: promotional when applicable)"""
-        return self.product.selling_price * self.quantity
+        return self.unit_price * self.quantity
 
 
 class Order(models.Model):
@@ -2373,7 +2441,7 @@ class SiteSettings(models.Model):
     company_legal_name = models.CharField(
         max_length=200,
         blank=True,
-        default='MIXLAB SAS',
+        default='MIXLAB',
         verbose_name='Razón social (arrendador)',
     )
     company_nit = models.CharField(
@@ -2942,9 +3010,9 @@ class DrinzzContractConfig(models.Model):
     operator_legal_name = models.CharField(
         max_length=200,
         blank=True,
-        default='MIXLAB SAS',
+        default='MIXLAB',
         verbose_name='Razón social del operador',
-        help_text='Persona jurídica que opera/representa el modelo Drinzz.',
+        help_text='Operador del modelo Drinzz (persona natural / marca MixLab).',
     )
     operator_nit = models.CharField(
         max_length=40,

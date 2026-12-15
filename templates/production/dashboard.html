@@ -1,0 +1,70 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Producción</p>
+      <h1 class="ops-title">Panel de producción</h1>
+      <p class="ops-subtitle">Formulaciones, preparaciones e insumos</p>
+    </div>
+    <div class="ops-head-actions">
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:prep_home' %}">Preparar</a>
+      {% if is_admin %}
+      <a class="btn btn-dark btn-sm" href="{% url 'production:formula_create' %}">Nueva fórmula</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="ops-stat-grid mb-4">
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Órdenes</div><div class="fs-4 fw-bold">{{ orders_total }}</div></div></div>
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Pendientes / en curso</div><div class="fs-4 fw-bold">{{ orders_pending }}</div></div></div>
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Finalizadas</div><div class="fs-4 fw-bold">{{ orders_finished }}</div></div></div>
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Insumos stock bajo</div><div class="fs-4 fw-bold {% if low_stock_count %}text-danger{% endif %}">{{ low_stock_count }}</div></div></div>
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Valor insumos</div><div class="fs-5 fw-bold">${{ materials_value|floatformat:0 }}</div></div></div>
+    <div class="card ops-card"><div class="card-body"><div class="text-muted small">Mermas (qty)</div><div class="fs-5 fw-bold">{{ waste_qty|floatformat:2 }}</div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card ops-card">
+        <div class="card-body">
+          <h2 class="h6 mb-3">Órdenes recientes</h2>
+          {% if recent_orders %}
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr><th>Orden</th><th>Fórmula</th><th>Estado</th></tr></thead>
+              <tbody>
+              {% for o in recent_orders %}
+                <tr>
+                  <td><a href="{% url 'production:order_detail' o.pk %}">{{ o.order_number }}</a></td>
+                  <td>{{ o.formula_version.formula.name }}</td>
+                  <td><span class="badge text-bg-light">{{ o.get_status_display }}</span></td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}<p class="ops-empty mb-0">Sin órdenes aún.</p>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card ops-card">
+        <div class="card-body">
+          <h2 class="h6 mb-3">Stock bajo</h2>
+          {% if low_stock %}
+          <ul class="list-unstyled mb-0">
+            {% for m in low_stock %}
+            <li class="d-flex justify-content-between border-bottom py-2">
+              <a href="{% url 'production:material_detail' m.pk %}">{{ m.name }}</a>
+              <span class="text-danger">{{ m.qty_on_hand }} {{ m.consume_uom.code }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="ops-empty mb-0">Sin alertas.</p>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

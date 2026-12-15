@@ -1,0 +1,56 @@
+{% load store_tags %}
+<article class="ml-product-card product-card" data-product-id="{{ product.id }}">
+  <a href="{% if product.is_rental %}{% url 'rentals:rental_detail' product.id %}{% else %}{% url 'store:product_detail' product.slug %}{% endif %}" class="ml-product-img-wrap">
+    {% if product.display_badge %}
+    <span class="ml-product-badge {{ product.display_badge_class }}">{{ product.display_badge }}</span>
+    {% endif %}
+    {% if product.is_rental %}
+    <span class="product-card-rental-label">Alquiler</span>
+    {% endif %}
+    {% if product.image %}
+    <img src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy" decoding="async" width="400" height="400">
+    {% else %}
+    <i class="bi bi-image" style="font-size: 1.75rem; color: #cbd5e1;"></i>
+    {% endif %}
+  </a>
+  <div class="ml-product-body">
+    <a href="{% if product.is_rental %}{% url 'rentals:rental_detail' product.id %}{% else %}{% url 'store:product_detail' product.slug %}{% endif %}" class="ml-product-title">{{ product.name }}</a>
+    {% if product.presentation_value %}
+    <p class="ml-product-meta">{{ product.presentation_value }}</p>
+    {% endif %}
+    <div class="ml-product-price-row">
+      {% if product.has_discount %}
+      <span class="ml-product-price-old">{{ product.price|pesos_colombianos }}</span>
+      <span class="ml-product-price">{{ product.promotional_price|pesos_colombianos }}</span>
+      {% else %}
+      <span class="ml-product-price">{{ product.price|pesos_colombianos }}</span>
+      {% endif %}
+    </div>
+    {% if product.stock > 0 and not product.is_rental %}
+      {% if product.cart_quantity >= product.stock %}
+      <p class="ml-product-note">En tu carrito</p>
+      {% endif %}
+      <div class="ml-product-actions">
+        <button type="button"
+                class="ml-btn-primary add-to-cart-btn"
+                data-product-id="{{ product.id }}"
+                data-product-name="{{ product.name }}"
+                data-product-stock="{{ product.stock }}"
+                data-product-cart-quantity="{{ product.cart_quantity }}"
+                {% if product.cart_quantity >= product.stock %}disabled style="opacity:0.6"{% endif %}>
+          <i class="bi bi-cart-plus"></i> Agregar
+        </button>
+        <a href="{% url 'store:product_detail' product.slug %}" class="ml-btn-secondary">Ver</a>
+      </div>
+      {% if user.is_authenticated and user.is_staff %}
+      <a href="{% url 'store:quotation' %}?products={{ product.id }}" class="ml-product-quote">Cotizar</a>
+      {% endif %}
+    {% elif product.is_rental %}
+    <div class="ml-product-actions">
+      <a href="{% url 'rentals:rental_detail' product.id %}" class="ml-btn-primary">Reservar</a>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-0 mt-auto">Agotado</p>
+    {% endif %}
+  </div>
+</article>

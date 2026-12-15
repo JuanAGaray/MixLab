@@ -217,6 +217,29 @@
 }
 .inv-prod-actions .btn:hover { color: #0F6FFF; background: #f1f5f9; }
 .inv-prod-actions .btn.text-danger:hover { color: #dc2626; background: #fef2f2; }
+.inv-chip-variants { background: #eff6ff; color: #1d4ed8; }
+.inv-var-row {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr .8fr .7fr auto;
+  gap: .35rem;
+  align-items: center;
+  margin-bottom: .35rem;
+}
+.inv-var-block {
+  padding: .4rem 0 .15rem;
+  border-bottom: 1px dashed #e2e8f0;
+  margin-bottom: .35rem;
+}
+.inv-var-block textarea {
+  font-size: .75rem;
+}
+.inv-var-row .btn-remove-var {
+  padding: .15rem .35rem;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+}
+.inv-var-row .btn-remove-var:hover { color: #dc2626; }
 .inv-empty {
   text-align: center;
   color: #64748b;
@@ -375,6 +398,25 @@
             <label class="form-label small mb-1" for="inv-qe-name">Nombre</label>
             <input type="text" class="form-control form-control-sm" id="inv-qe-name" name="name" required maxlength="200">
           </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qe-slug">URL del producto (slug)</label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text">/products/</span>
+              <input type="text" class="form-control form-control-sm" id="inv-qe-slug" name="slug" maxlength="200" placeholder="mi-producto" pattern="[a-z0-9\-]+" autocomplete="off">
+            </div>
+            <div class="form-text">Solo minúsculas, números y guiones. Ej: concentrado-lulo</div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="inv-qe-accent">Color de diseño</label>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <input type="color" class="form-control form-control-color form-control-sm" id="inv-qe-accent" name="accent_color" value="#0F6FFF" title="Elige un color">
+              <span class="small text-muted" id="inv-qe-accent-hex">Sin color</span>
+            </div>
+            <div class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" id="inv-qe-accent-clear" name="accent_color_clear">
+              <label class="form-check-label small" for="inv-qe-accent-clear">Sin color (diseño por defecto)</label>
+            </div>
+          </div>
           <div class="row g-2 mb-2" id="inv-qe-sale-fields">
             <div class="col-4">
               <label class="form-label small mb-1" for="inv-qe-stock">Stock</label>
@@ -397,6 +439,31 @@
           <div class="form-check">
             <input class="form-check-input" type="checkbox" id="inv-qe-available" name="available">
             <label class="form-check-label small" for="inv-qe-available">Disponible</label>
+          </div>
+          <div class="mt-3 pt-2 border-top">
+            <div class="d-flex align-items-center justify-content-between mb-2 gap-2">
+              <label class="form-label small fw-bold mb-0">Variantes</label>
+              <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="inv-qe-copy-var">
+                  <i class="bi bi-copy"></i> Copiar
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="inv-qe-add-var">
+                  <i class="bi bi-plus"></i> Agregar
+                </button>
+              </div>
+            </div>
+            <div id="inv-qe-copy-panel" class="d-none mb-2 p-2 rounded border bg-light">
+              <label class="form-label small mb-1" for="inv-qe-copy-source">Copiar de otro producto</label>
+              <div class="d-flex gap-1">
+                <select id="inv-qe-copy-source" class="form-select form-select-sm">
+                  <option value="">Elegir producto…</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-primary text-nowrap" id="inv-qe-copy-apply">Copiar</button>
+              </div>
+              <p class="small text-muted mb-0 mt-1">Se agregan aquí. Revisa precios y stock antes de guardar.</p>
+            </div>
+            <p class="small text-muted mb-2">Cada variante puede tener su propio precio de venta y stock. Ej. 9L $38.500 · 10L $42.000.</p>
+            <div id="inv-qe-variants"></div>
           </div>
           <div id="inv-qe-error" class="text-danger small mt-2 d-none"></div>
         </form>
@@ -752,6 +819,18 @@
         stockChip.classList.remove('is-stock-low', 'is-stock-ok');
         stockChip.classList.add((p.stock != null ? p.stock : 0) < 5 ? 'is-stock-low' : 'is-stock-ok');
       }
+      let varChip = meta.querySelector('.inv-chip-variants');
+      if (p.variations_count) {
+        if (!varChip) {
+          varChip = document.createElement('span');
+          varChip.className = 'inv-prod-chip inv-chip-variants';
+          meta.appendChild(varChip);
+        }
+        varChip.textContent = p.variations_count + ' variante' + (p.variations_count === 1 ? '' : 's');
+        varChip.title = p.variations_label || '';
+      } else if (varChip) {
+        varChip.remove();
+      }
     }
     const priceBoxes = card.querySelectorAll('.inv-prod-price-box strong');
     if (priceBoxes[0]) priceBoxes[0].textContent = p.purchase_cost_display || '—';
@@ -802,6 +881,139 @@
     }
   }
 
+  const VARIATION_TYPES = [
+    {% for value, label in variation_type_choices %}
+    { value: "{{ value }}", label: "{{ label }}" }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ];
+  let variationRowIndex = 0;
+
+  function variationTypeOptions(selected) {
+    return VARIATION_TYPES.map(function(t) {
+      return '<option value="' + t.value + '"' + (t.value === selected ? ' selected' : '') + '>' + t.label + '</option>';
+    }).join('');
+  }
+
+  function addVariationRow(data) {
+    const wrap = document.getElementById('inv-qe-variants');
+    if (!wrap) return;
+    const i = variationRowIndex++;
+    const d = data || {};
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+    const row = document.createElement('div');
+    row.className = 'inv-var-block';
+    row.innerHTML =
+      '<div class="inv-var-row">' +
+        '<input type="hidden" name="var_id_' + i + '" value="' + (d.id || '') + '">' +
+        '<select name="var_type_' + i + '" class="form-select form-select-sm">' + variationTypeOptions(d.variation_type || 'capacity') + '</select>' +
+        '<input type="text" name="var_value_' + i + '" class="form-control form-control-sm" placeholder="Ej. 9L" value="' + esc(d.value) + '">' +
+        '<input type="number" name="var_price_' + i + '" class="form-control form-control-sm" min="0" step="0.01" placeholder="Precio" value="' + (d.price || '') + '" title="Precio de venta de esta variante">' +
+        '<input type="number" name="var_stock_' + i + '" class="form-control form-control-sm" min="0" placeholder="Stock" value="' + (d.stock != null ? d.stock : 0) + '">' +
+        '<button type="button" class="btn-remove-var" title="Quitar"><i class="bi bi-x-lg"></i></button>' +
+      '</div>' +
+      '<textarea name="var_description_' + i + '" class="form-control form-control-sm" rows="2" placeholder="Descripción de esta variante">' + esc(d.description).replace(/&quot;/g, '"') + '</textarea>';
+    wrap.appendChild(row);
+    row.querySelector('.btn-remove-var').addEventListener('click', function() { row.remove(); });
+  }
+
+  function resetVariationRows(list) {
+    const wrap = document.getElementById('inv-qe-variants');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    variationRowIndex = 0;
+    (list || []).forEach(function(item) { addVariationRow(item); });
+  }
+
+  const addVarBtn = document.getElementById('inv-qe-add-var');
+  if (addVarBtn) addVarBtn.addEventListener('click', function() { addVariationRow({ variation_type: 'capacity' }); });
+
+  const copyVarBtn = document.getElementById('inv-qe-copy-var');
+  const copyPanel = document.getElementById('inv-qe-copy-panel');
+  const copySelect = document.getElementById('inv-qe-copy-source');
+  const copyApply = document.getElementById('inv-qe-copy-apply');
+  const variationSourcesUrl = "{% url 'store:inventory_variation_sources' %}";
+  let copySourcesLoadedFor = null;
+
+  function loadVariationSources() {
+    const currentId = (document.getElementById('inv-qe-id') || {}).value || '';
+    if (copySourcesLoadedFor === currentId && copySelect && copySelect.options.length > 1) return;
+    const url = variationSourcesUrl + (currentId ? ('?exclude=' + encodeURIComponent(currentId)) : '');
+    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (!copySelect || !data || !data.success) return;
+        copySelect.innerHTML = '<option value="">Elegir producto…</option>';
+        (data.products || []).forEach(function(p) {
+          const opt = document.createElement('option');
+          opt.value = String(p.id);
+          opt.textContent = p.name + ' (' + p.count + ')';
+          copySelect.appendChild(opt);
+        });
+        copySourcesLoadedFor = currentId;
+      })
+      .catch(function() {});
+  }
+
+  if (copyVarBtn && copyPanel) {
+    copyVarBtn.addEventListener('click', function() {
+      copyPanel.classList.toggle('d-none');
+      if (!copyPanel.classList.contains('d-none')) loadVariationSources();
+    });
+  }
+  if (copyApply) {
+    copyApply.addEventListener('click', function() {
+      const sourceId = copySelect && copySelect.value;
+      if (!sourceId) return;
+      copyApply.disabled = true;
+      fetch(variationSourcesUrl + '?product_id=' + encodeURIComponent(sourceId), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        copyApply.disabled = false;
+        const list = (data && data.variations) || [];
+        if (!list.length) {
+          alert('Ese producto no tiene variantes para copiar.');
+          return;
+        }
+        const wrap = document.getElementById('inv-qe-variants');
+        const existing = wrap ? wrap.querySelectorAll('.inv-var-block').length : 0;
+        if (existing && !confirm('Este producto ya tiene variantes. ¿Agregar las copiadas a las actuales?')) {
+          return;
+        }
+        const seen = {};
+        if (wrap) {
+          wrap.querySelectorAll('input[name^="var_value_"]').forEach(function(inp) {
+            const typeSel = inp.closest('.inv-var-block') && inp.closest('.inv-var-block').querySelector('select[name^="var_type_"]');
+            seen[(typeSel ? typeSel.value : '') + '|' + (inp.value || '').trim().toLowerCase()] = true;
+          });
+        }
+        let added = 0;
+        list.forEach(function(item) {
+          const key = (item.variation_type || '') + '|' + String(item.value || '').trim().toLowerCase();
+          if (seen[key]) return;
+          seen[key] = true;
+          addVariationRow({
+            variation_type: item.variation_type,
+            value: item.value,
+            price: item.price,
+            stock: 0,
+            description: item.description || '',
+          });
+          added += 1;
+        });
+        if (!added) alert('Esas variantes ya están en este producto.');
+        if (copyPanel) copyPanel.classList.add('d-none');
+      })
+      .catch(function() {
+        copyApply.disabled = false;
+        alert('No se pudieron copiar las variantes.');
+      });
+    });
+  }
+
   const editModal = document.getElementById('invQuickEditProductModal');
   const editForm = document.getElementById('inv-quick-edit-form');
   const editSave = document.getElementById('inv-qe-save');
@@ -822,6 +1034,10 @@
       }
       if (editSave) editSave.disabled = true;
       editForm.reset();
+      resetVariationRows([]);
+      copySourcesLoadedFor = null;
+      if (copyPanel) copyPanel.classList.add('d-none');
+      if (copySelect) copySelect.innerHTML = '<option value="">Elegir producto…</option>';
       document.getElementById('inv-qe-image').value = '';
       document.getElementById('inv-qe-image-hint').classList.add('d-none');
       fetch(editActionUrl, {
@@ -844,6 +1060,17 @@
         const p = res.data.product;
         document.getElementById('inv-qe-id').value = p.id;
         document.getElementById('inv-qe-name').value = p.name || '';
+        document.getElementById('inv-qe-slug').value = p.slug || '';
+        (function syncAccentFromProduct(color) {
+          const input = document.getElementById('inv-qe-accent');
+          const hex = document.getElementById('inv-qe-accent-hex');
+          const clear = document.getElementById('inv-qe-accent-clear');
+          if (!input) return;
+          const has = !!(color && /^#[0-9A-Fa-f]{6}$/.test(color));
+          input.value = has ? color.toUpperCase() : '#0F6FFF';
+          if (clear) clear.checked = !has;
+          if (hex) hex.textContent = has ? color.toUpperCase() : 'Sin color';
+        })(p.accent_color || '');
         document.getElementById('inv-qe-stock').value = p.stock != null ? p.stock : 0;
         document.getElementById('inv-qe-cost').value = p.purchase_cost || '0';
         document.getElementById('inv-qe-price').value = p.price || '0';
@@ -866,6 +1093,7 @@
             hint.classList.add('d-none');
           }
         }
+        resetVariationRows(p.variations || []);
       })
       .catch(function() {
         if (editSave) editSave.disabled = false;
@@ -887,6 +1115,9 @@
       const fd = new FormData(editForm);
       if (document.getElementById('inv-qe-available').checked) fd.set('available', 'on');
       else fd.delete('available');
+      const accentClear = document.getElementById('inv-qe-accent-clear');
+      if (accentClear && accentClear.checked) fd.set('accent_color_clear', 'on');
+      else fd.delete('accent_color_clear');
       fetch(editActionUrl, {
         method: 'POST',
         headers: {
@@ -917,6 +1148,25 @@
       });
     });
   }
+
+  (function bindQuickEditAccent() {
+    const input = document.getElementById('inv-qe-accent');
+    const hex = document.getElementById('inv-qe-accent-hex');
+    const clear = document.getElementById('inv-qe-accent-clear');
+    if (!input) return;
+    function sync() {
+      if (clear && clear.checked) {
+        if (hex) hex.textContent = 'Sin color';
+        return;
+      }
+      if (hex) hex.textContent = (input.value || '').toUpperCase();
+    }
+    input.addEventListener('input', function() {
+      if (clear) clear.checked = false;
+      sync();
+    });
+    if (clear) clear.addEventListener('change', sync);
+  })();
 
   const productModal = document.getElementById('invQuickProductModal');
   const productForm = document.getElementById('inv-quick-product-form');

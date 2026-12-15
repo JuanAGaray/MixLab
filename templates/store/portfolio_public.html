@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% load static %}
 
 {% block title %}{{ title }} · MixLab{% endblock %}
@@ -21,6 +21,7 @@
     <a href="#inicio">Inicio</a>
     <a href="#experiencia">Experiencia</a>
     <a href="#paquetes">Paquetes</a>
+    <a href="#sabores">Sabores</a>
     <a href="#adicionales">Adicionales</a>
     <a href="#galeria">Galería</a>
   </nav>
@@ -38,9 +39,10 @@
   <div class="pf-footer-inner">
     <div>
       <img src="{% static 'img/IsoLogo.png' %}" alt="" height="22" class="me-2 opacity-75">
-      <span>{{ settings_obj.company_legal_name|default:"MIXLAB SAS" }} · NIT {{ settings_obj.company_nit|default:"—" }}</span>
+      <span>{{ settings_obj.company_legal_name|default:"MIXLAB" }} · NIT {{ settings_obj.company_nit|default:"—" }}</span>
     </div>
     <div class="pf-footer-links">
+      <a href="#sabores">Sabores</a>
       <a href="{% url 'store:prep_public' %}">Preparación</a>
       <a href="{% url 'store:event_landing' %}">Combo eventos</a>
       <a href="{% url 'store:home' %}">Tienda</a>
@@ -646,6 +648,19 @@
   }
 
   .pf-gallery { background: var(--pf-navy); overflow: hidden; }
+  .pf-flavors {
+    background: linear-gradient(180deg, #0a1c33 0%, var(--pf-navy) 100%);
+    overflow: hidden;
+  }
+  .pf-flavors .pf-section-head {
+    margin-bottom: 1.5rem;
+  }
+  .pf-flavors .pf-section-head p {
+    max-width: 540px;
+    margin: .55rem auto 0;
+    color: var(--pf-muted);
+    font-size: .92rem;
+  }
   .pf-gallery-strip-wrap {
     position: relative;
     margin: 0 -1.25rem;
@@ -668,6 +683,32 @@
     right: 0;
     background: linear-gradient(270deg, var(--pf-navy), transparent);
   }
+  /* Mismo ancho que el resto del portafolio (.pf-section-inner ~1100px) */
+  .pf-flavors-strip-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 1.1rem 0 1.6rem;
+    overflow: hidden;
+  }
+  .pf-flavors-strip-wrap::before,
+  .pf-flavors-strip-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 40px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .pf-flavors-strip-wrap::before {
+    left: 0;
+    background: linear-gradient(90deg, #0a1c33, transparent);
+  }
+  .pf-flavors-strip-wrap::after {
+    right: 0;
+    background: linear-gradient(270deg, #071526, transparent);
+  }
   .pf-gallery-strip {
     display: flex;
     align-items: flex-end;
@@ -676,15 +717,120 @@
     padding: 1.5rem 1.5rem .5rem;
     will-change: transform;
   }
-  .pf-gallery-strip.is-scrolling {
+  .pf-flavors-strip {
+    display: flex;
+    align-items: stretch;
+    gap: .9rem;
+    width: max-content;
+    padding: .5rem 0 .25rem;
+    will-change: transform;
+  }
+  .pf-gallery-strip.is-scrolling,
+  .pf-flavors-strip.is-scrolling {
     animation: pfGalleryScroll 42s linear infinite;
   }
-  .pf-gallery-strip.is-scrolling:hover {
+  .pf-flavors-strip.is-scrolling {
+    animation-duration: 36s;
+  }
+  .pf-gallery-strip.is-scrolling:hover,
+  .pf-flavors-strip.is-scrolling:hover,
+  .pf-flavors-strip.is-scrolling:has(.pf-flavor-card:hover) {
     animation-play-state: paused;
   }
   @keyframes pfGalleryScroll {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }
+  }
+  .pf-flavor-card {
+    flex: 0 0 auto;
+    width: min(38vw, 156px);
+    border: 1px solid rgba(196,165,116,.22);
+    background: rgba(255,255,255,.03);
+    overflow: hidden;
+    text-align: center;
+    border-radius: 2px;
+    transform: scale(1);
+    transform-origin: center center;
+    transition: transform .28s ease, box-shadow .28s ease, border-color .28s ease, z-index 0s;
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+  }
+  .pf-flavor-card:hover {
+    transform: scale(1.12);
+    z-index: 5;
+    border-color: rgba(196,165,116,.55);
+    box-shadow: 0 16px 32px rgba(0,0,0,.35);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pf-flavor-card { transition: none; }
+    .pf-flavor-card:hover { transform: none; }
+  }
+  .pf-flavor-media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: #06101c;
+    overflow: hidden;
+  }
+  .pf-flavor-media .pf-media-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(1.04);
+    transition: opacity .65s ease, filter .8s ease, transform .9s ease;
+  }
+  .pf-flavor-media .pf-media-img.is-loaded {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+  .pf-flavor-media.is-ready .pf-media-shimmer {
+    opacity: 0;
+    transition: opacity .4s ease;
+  }
+  .pf-flavor-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 2rem;
+    color: rgba(255,255,255,.88);
+    letter-spacing: .04em;
+  }
+  .pf-flavor-body {
+    padding: .65rem .55rem .75rem;
+    overflow: hidden;
+  }
+  .pf-flavor-group {
+    display: block;
+    font-size: .55rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(196,165,116,.9);
+    margin-bottom: .2rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-flavor-body h3 {
+    margin: 0;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 1rem;
+    line-height: 1.2;
+    color: rgba(255,255,255,.92);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
   }
   .pf-gallery-item {
     position: relative;
@@ -778,7 +924,8 @@
     color: rgba(247,243,236,.65);
   }
   @media (prefers-reduced-motion: reduce) {
-    .pf-gallery-strip.is-scrolling { animation: none; }
+    .pf-gallery-strip.is-scrolling,
+    .pf-flavors-strip.is-scrolling { animation: none; }
   }
 
   .pf-addons {
@@ -1030,6 +1177,74 @@
   </div>
 </section>
 
+<section class="pf-section pf-flavors" id="sabores">
+  <div class="pf-section-inner">
+    <div class="pf-section-head">
+      <span class="pf-kicker">Sabores</span>
+      <h2 class="pf-serif">Sabores para eventos</h2>
+      <p>Pulpa natural y bases sin alcohol disponibles para tu celebración. Elige los que más combinen con tu evento.</p>
+    </div>
+    {% if event_flavors %}
+    <div class="pf-flavors-strip-wrap">
+      <div
+        class="pf-flavors-strip{% if event_flavors|length > 4 %} is-scrolling{% endif %}"
+        id="pfFlavorsStrip"
+        data-count="{{ event_flavors|length }}"
+      >
+        {% for f in event_flavors %}
+        <article class="pf-flavor-card">
+          <div class="pf-flavor-media" style="--pf-flavor-accent: {{ f.accent_color }};">
+            <div class="pf-media-shimmer" aria-hidden="true"></div>
+            {% if f.image_url %}
+            <img
+              class="pf-media-img"
+              src="{{ f.image_url }}"
+              alt="{{ f.name }}"
+              loading="lazy"
+              decoding="async"
+            >
+            {% else %}
+            <div class="pf-flavor-fallback" style="background: {{ f.accent_color }};" aria-hidden="true">{{ f.name|slice:":1"|upper }}</div>
+            {% endif %}
+          </div>
+          <div class="pf-flavor-body">
+            <span class="pf-flavor-group">{{ f.group }}</span>
+            <h3>{{ f.name }}</h3>
+          </div>
+        </article>
+        {% endfor %}
+        {% if event_flavors|length > 4 %}
+        {% for f in event_flavors %}
+        <article class="pf-flavor-card" aria-hidden="true">
+          <div class="pf-flavor-media">
+            <div class="pf-media-shimmer" aria-hidden="true"></div>
+            {% if f.image_url %}
+            <img
+              class="pf-media-img"
+              src="{{ f.image_url }}"
+              alt=""
+              loading="lazy"
+              decoding="async"
+            >
+            {% else %}
+            <div class="pf-flavor-fallback" style="background: {{ f.accent_color }};" aria-hidden="true">{{ f.name|slice:":1"|upper }}</div>
+            {% endif %}
+          </div>
+          <div class="pf-flavor-body">
+            <span class="pf-flavor-group">{{ f.group }}</span>
+            <h3>{{ f.name }}</h3>
+          </div>
+        </article>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="pf-empty">Pronto verás aquí los sabores de pulpa natural y sin alcohol disponibles.</div>
+    {% endif %}
+  </div>
+</section>
+
 <div class="pf-lightbox" id="pfLightbox" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pfLightboxTitle">
   <div class="pf-lightbox-backdrop" data-pf-close></div>
   <div class="pf-lightbox-panel">
@@ -1199,7 +1414,7 @@
 
   function markLoaded(img) {
     img.classList.add('is-loaded');
-    var wrap = img.closest('.pf-about-media, .pf-pkg-media, .pf-gallery-item, .pf-addon-media');
+    var wrap = img.closest('.pf-about-media, .pf-pkg-media, .pf-gallery-item, .pf-addon-media, .pf-flavor-media');
     if (wrap) wrap.classList.add('is-ready');
   }
 
@@ -1210,7 +1425,7 @@
     }
     img.addEventListener('load', function () { markLoaded(img); }, { once: true });
     img.addEventListener('error', function () {
-      var wrap = img.closest('.pf-about-media, .pf-pkg-media, .pf-gallery-item, .pf-addon-media');
+      var wrap = img.closest('.pf-about-media, .pf-pkg-media, .pf-gallery-item, .pf-addon-media, .pf-flavor-media');
       if (wrap) wrap.classList.add('is-ready');
     }, { once: true });
   });

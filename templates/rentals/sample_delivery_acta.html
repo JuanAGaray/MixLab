@@ -1,4 +1,4 @@
-{% load store_tags %}
+﻿{% load store_tags %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -125,7 +125,7 @@
       <h1>Acta de recepción y entrega de equipo en arrendamiento</h1>
       <p class="meta">
         Documento anexo al contrato de alquiler · Formato para {{ product.name }}<br>
-        {{ settings.company_legal_name|default:"MIXLAB SAS" }}
+        {{ settings.company_legal_name|default:"MIXLAB" }}
         {% if settings.company_nit %} · NIT {{ settings.company_nit }}{% endif %}
       </p>
 
@@ -133,7 +133,7 @@
       <div class="box">
         <span class="label">Arrendador / Entregante</span>
         <p>
-          <span class="value">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</span><br>
+          <span class="value">{{ settings.company_legal_name|default:"MIXLAB" }}</span><br>
           NIT: {{ settings.company_nit|default:"902031074-1" }} ·
           Tel: {{ settings.contact_phone|default:"—" }} ·
           Correo: {{ settings.contact_email|default:"—" }}<br>

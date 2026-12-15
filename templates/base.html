@@ -103,7 +103,6 @@
             <div class="collapse navbar-collapse d-none d-lg-flex" id="navbarNavDesktop">
                 <ul class="navbar-nav navbar-nav-center navbar-nav-left">
                     <li class="nav-item"><a class="nav-link" href="{% url 'store:product_list' %}">Productos</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'store:alianzas' %}">Alianza</a></li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Categorías</a>
                         <ul class="dropdown-menu dropdown-menu-premium" aria-labelledby="navbarDropdown">
@@ -114,25 +113,14 @@
                             {% endfor %}
                         </ul>
                     </li>
-                    {% if user.is_staff %}
-                    <li class="nav-item dropdown nav-item-manager">
-                        <a class="nav-link dropdown-toggle" href="#" id="managerDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Manager</a>
-                        <ul class="dropdown-menu dropdown-menu-premium" aria-labelledby="managerDropdown">
-                            <li><h6 class="dropdown-header">Centro operativo</h6></li>
-                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid-1x2"></i> Panel diario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-chat-dots"></i> Inbox</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:quotation_list' %}"><i class="bi bi-file-earmark-text"></i> Cotizaciones</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inventory_combo_metrics' %}"><i class="bi bi-calendar3"></i> Agenda y combos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-boxes"></i> Inventario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up"></i> Ventas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Finanzas</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear"></i> Configuración</a></li>
-                        </ul>
-                    </li>
-                    {% endif %}
                 </ul>
                 <div class="navbar-actions d-flex align-items-center gap-2">
+                    {% if user.is_staff %}
+                    <a href="{% url 'store:managers_dashboard' %}" class="btn-nav-demo btn-nav-ops" title="Centro de Operaciones">
+                        <i class="bi bi-grid-1x2"></i>
+                        <span>Centro de Operaciones</span>
+                    </a>
+                    {% endif %}
                     <form action="{% url 'store:product_list' %}" method="get" class="navbar-search-form d-none d-lg-flex" role="search">
                         <i class="bi bi-search"></i>
                         <input type="search" name="q" placeholder="Buscar productos…" aria-label="Buscar productos" autocomplete="off">
@@ -192,9 +180,6 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'store:product_list' %}"><i class="bi bi-bag me-1"></i> Productos</a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'store:alianzas' %}"><i class="bi bi-handshake me-1"></i> Alianza</a>
-                    </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="navbarDropdownMobile" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-grid me-1"></i> Categorías
@@ -208,22 +193,10 @@
                         </ul>
                     </li>
                     {% if user.is_staff %}
-                    <li class="nav-item dropdown mt-2 nav-item-manager">
-                        <a class="nav-link dropdown-toggle" href="#" id="managerDropdownMobile" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-speedometer2 me-1"></i> Manager
+                    <li class="nav-item mt-2">
+                        <a class="btn btn-primary w-100" href="{% url 'store:managers_dashboard' %}">
+                            <i class="bi bi-grid-1x2 me-1"></i> Centro de Operaciones
                         </a>
-                        <ul class="dropdown-menu" aria-labelledby="managerDropdownMobile">
-                            <li><h6 class="dropdown-header">Centro operativo</h6></li>
-                            <li><a class="dropdown-item" href="{% url 'store:managers_dashboard' %}"><i class="bi bi-grid-1x2"></i> Panel diario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inbox' %}"><i class="bi bi-chat-dots"></i> Inbox</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:quotation_list' %}"><i class="bi bi-file-earmark-text"></i> Cotizaciones</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inventory_combo_metrics' %}"><i class="bi bi-calendar3"></i> Agenda y combos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:inventory_dashboard' %}"><i class="bi bi-boxes"></i> Inventario</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:sales_list' %}"><i class="bi bi-graph-up"></i> Ventas</a></li>
-                            <li><a class="dropdown-item" href="{% url 'store:finance_list' %}"><i class="bi bi-cash-stack"></i> Finanzas</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{% url 'store:site_settings_edit' %}"><i class="bi bi-gear"></i> Configuración</a></li>
-                        </ul>
                     </li>
                     {% endif %}
                 </ul>
@@ -343,7 +316,6 @@
                     <ul class="list-unstyled mb-0">
                         <li class="mb-2"><a href="{% url 'store:about' %}" class="text-white-50 text-decoration-none">Quiénes Somos</a></li>
                         <li class="mb-2"><a href="{% url 'store:event_landing' %}" class="text-white-50 text-decoration-none">Combos para eventos</a></li>
-                        <li class="mb-2"><a href="{% url 'store:alianzas' %}" class="text-white-50 text-decoration-none">Alianza</a></li>
                         <li class="mb-2"><a href="{% url 'store:privacy_policy' %}" class="text-white-50 text-decoration-none">Políticas y Privacidad</a></li>
                         <li class="mb-2"><a href="{% url 'store:normatividad' %}" class="text-white-50 text-decoration-none">Normatividad</a></li>
                         <li class="mb-2"><a href="{% url 'store:requisitos' %}" class="text-white-50 text-decoration-none">Requisitos del servicio</a></li>
@@ -434,7 +406,7 @@
                     </div>
                     <div class="cart-line-info">
                         <div class="cart-line-top">
-                            <h6 class="cart-line-name">{{ item.product.name }}</h6>
+                            <h6 class="cart-line-name">{{ item.display_name|default:item.product.name }}</h6>
                             <button type="button"
                                     class="cart-remove-btn"
                                     title="Eliminar"
@@ -446,7 +418,9 @@
                         </div>
                         {% load store_tags %}
                         <p class="cart-line-unit">
-                            {% if item.product.has_discount %}
+                            {% if item.variation %}
+                            {{ item.unit_price|pesos_colombianos }}
+                            {% elif item.product.has_discount %}
                             <span class="text-decoration-line-through">{{ item.product.price|pesos_colombianos }}</span>
                             <span class="cart-line-offer">{{ item.product.selling_price|pesos_colombianos }}</span>
                             <span class="cart-line-badge">-{{ item.product.discount_percentage }}%</span>
@@ -513,7 +487,7 @@
                     </div>
                     <div class="cart-line-info">
                         <div class="cart-line-top">
-                            <h6 class="cart-line-name">{{ item.product.name }}</h6>
+                            <h6 class="cart-line-name">{{ item.display_name|default:item.product.name }}</h6>
                             <button type="button"
                                     class="cart-remove-btn"
                                     title="Eliminar"
@@ -525,7 +499,9 @@
                         </div>
                         {% load store_tags %}
                         <p class="cart-line-unit">
-                            {% if item.product.has_discount %}
+                            {% if item.variation %}
+                            {{ item.unit_price|pesos_colombianos }}
+                            {% elif item.product.has_discount %}
                             <span class="text-decoration-line-through">{{ item.product.price|pesos_colombianos }}</span>
                             <span class="cart-line-offer">{{ item.product.selling_price|pesos_colombianos }}</span>
                             <span class="cart-line-badge">-{{ item.product.discount_percentage }}%</span>
@@ -645,6 +621,7 @@
             const quantity = !isNaN(quantityFromBtn) && quantityFromBtn > 0
                 ? quantityFromBtn
                 : (quantityInput ? (parseInt(quantityInput.value, 10) || 1) : 1);
+            const variationId = btn.dataset.variationId || '';
             if (productStock > 0 && quantity > productStock) {
                 if (typeof alert === 'function') alert('No hay suficiente stock. Solo hay ' + productStock + ' unidades disponibles.');
                 return;
@@ -662,7 +639,7 @@
                     'X-CSRFToken': getCookie('csrftoken'),
                     'Content-Type': 'application/x-www-form-urlencoded',
                 },
-                body: new URLSearchParams({ quantity: quantity }),
+                body: new URLSearchParams(variationId ? { quantity: quantity, variation_id: variationId } : { quantity: quantity }),
             })
             .then(function(response) {
                 const ct = response.headers.get('Content-Type') || '';
@@ -827,7 +804,7 @@
                 // Disable input during request
                 inputElement.disabled = true;
                 
-                fetch(`/cart/update/${itemId}/`, {
+                fetch(`/cart/update/${encodeURIComponent(itemId)}/`, {
                     method: 'POST',
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',
@@ -919,7 +896,7 @@
                 var modalInstance = bootstrap.Modal.getInstance(confirmModal);
                 if (modalInstance) modalInstance.hide();
                 buttonElement.disabled = true;
-                fetch('/cart/remove/' + itemId + '/', {
+                fetch('/cart/remove/' + encodeURIComponent(itemId) + '/', {
                     method: 'POST',
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',

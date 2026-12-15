@@ -21,6 +21,13 @@
       {% if not product.available %}
       <span class="inv-prod-chip inv-chip-inactive">Inactivo</span>
       {% endif %}
+      {% with vars=product.variations.all %}
+      {% if vars %}
+      <span class="inv-prod-chip inv-chip-variants" title="{% for v in vars %}{{ v.value }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+        {{ vars|length }} variante{{ vars|length|pluralize }}
+      </span>
+      {% endif %}
+      {% endwith %}
     </div>
     <div class="inv-prod-prices">
       <div class="inv-prod-price-box">

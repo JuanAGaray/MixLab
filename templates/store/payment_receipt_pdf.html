@@ -1,4 +1,4 @@
-{% load store_tags static %}
+﻿{% load store_tags static %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -146,7 +146,7 @@
     <tr>
       <td style="width:72%;">
         <img class="logo" src="{% static 'img/TotalLogo.png' %}" alt="MixLab" width="72">
-        <p class="brand-name">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</p>
+        <p class="brand-name">{{ settings.company_legal_name|default:"MIXLAB" }}</p>
         <p class="brand-sub">
           NIT {{ settings.company_nit|default:"—" }}
           · {{ settings.address_city|default:"Cartagena" }}
@@ -234,7 +234,7 @@
   </p>
 
   <div class="foot">
-    {{ settings.company_legal_name|default:"MIXLAB SAS" }}
+    {{ settings.company_legal_name|default:"MIXLAB" }}
     · NIT {{ settings.company_nit|default:"—" }}
     · {{ settings.address_city|default:"Cartagena" }}
     {% if settings.contact_email %} · {{ settings.contact_email }}{% endif %}

@@ -5,18 +5,44 @@
   <meta charset="utf-8">
   <title>{% if is_factura %}FAC{% else %}COT{% endif %}{{ quote.id }} - {{ quote.created_at|date:"Y-m-d" }} - {{ quote.display_client_name|default:"Sin cliente" }}</title>
   <style>
+    /* Inter embebida. AcidGrotesk: fallback a Inter Bold hasta soltar TTF en static/fonts/acid-grotesk/ */
+    @font-face {
+      font-family: "Inter";
+      src: url("{% static 'fonts/inter/Inter-Regular.ttf' %}");
+      font-weight: normal;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Inter";
+      src: url("{% static 'fonts/inter/Inter-Bold.ttf' %}");
+      font-weight: bold;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "AcidGrotesk";
+      src: url("{% static 'fonts/inter/Inter-Bold.ttf' %}");
+      font-weight: bold;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "AcidGrotesk";
+      src: url("{% static 'fonts/inter/Inter-Regular.ttf' %}");
+      font-weight: normal;
+      font-style: normal;
+    }
+
     @page {
       size: A4;
-      margin: 14mm 12mm 16mm 12mm;
+      margin: 18mm 18mm 18mm 18mm;
     }
 
     * { box-sizing: border-box; }
 
     body {
-      font-family: Helvetica, Arial, DejaVu Sans, sans-serif;
+      font-family: "Inter", Helvetica, Arial, DejaVu Sans, sans-serif;
       font-size: 10px;
-      line-height: 1.4;
-      color: #1e293b;
+      line-height: 1.45;
+      color: #111827;
       margin: 0;
       padding: 0;
       background: #fff;
@@ -27,369 +53,291 @@
 
     .watermark-paid {
       position: fixed;
-      top: 38%;
-      left: 12%;
-      width: 76%;
+      top: 42%;
+      left: 16%;
+      width: 68%;
       text-align: center;
-      font-size: 52px;
-      font-weight: 900;
-      letter-spacing: 2px;
-      color: #059669;
-      opacity: 0.12;
+      font-family: "AcidGrotesk", "Inter", Helvetica, sans-serif;
+      font-size: 42px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      color: #0F6FFF;
+      opacity: 0.08;
       z-index: 0;
-      border: 4px solid #059669;
-      padding: 14px 8px;
+      border: 2px solid #0F6FFF;
+      padding: 12px 8px;
       text-transform: uppercase;
     }
 
-    .no-print { margin: 0 0 10px; text-align: right; }
+    .no-print { margin: 0 0 12px; text-align: right; }
     .btn-print {
       display: inline-block;
       padding: 8px 12px;
       border: 0;
       border-radius: 6px;
-      background: #0f172a;
+      background: #111827;
       color: #fff;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
     }
 
     table { width: 100%; border-collapse: collapse; }
     td, th { vertical-align: top; }
 
-    /* —— Header —— */
-    .header {
+    .topbar {
       width: 100%;
       margin-bottom: 14px;
-      border-bottom: 1.5px solid #e2e8f0;
+      border-bottom: 1px solid #111827;
     }
-    .header td { padding: 0 0 12px 0; border: 0; vertical-align: middle; }
-    .logo { width: 92px; height: auto; display: block; }
-    .brand-sub {
-      margin: 4px 0 0;
-      font-size: 8.5px;
-      color: #64748b;
-      letter-spacing: 0.4px;
-      text-transform: uppercase;
-      font-weight: 700;
+    .topbar td {
+      padding: 0 0 10px;
+      border: 0;
+      vertical-align: middle;
     }
-    .doc-block { text-align: right; }
-    .doc-badge {
-      display: inline-block;
-      background: #ecfdf5;
-      color: #047857;
-      border: 1px solid #a7f3d0;
-      padding: 2px 8px;
-      font-size: 8px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      text-transform: uppercase;
-      margin-bottom: 4px;
+    .logo {
+      width: 56px;
+      height: auto;
+      display: block;
     }
     .doc-title {
       margin: 0;
-      font-size: 22px;
-      font-weight: 800;
-      color: #0f172a;
-      letter-spacing: -0.3px;
-      line-height: 1.1;
-    }
-    .doc-validity {
-      margin: 4px 0 0;
-      font-size: 9px;
-      color: #64748b;
-      font-weight: 600;
+      font-family: "AcidGrotesk", "Inter", Helvetica, sans-serif;
+      font-size: 18px;
+      font-weight: bold;
+      color: #111827;
+      line-height: 1.05;
+      text-align: right;
     }
 
-    /* —— Meta row —— */
     .meta {
       width: 100%;
-      margin-bottom: 12px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      margin-bottom: 10px;
     }
     .meta td {
-      padding: 8px 10px;
-      border: 0;
       width: 33.33%;
-      border-right: 1px solid #e2e8f0;
+      padding: 0 10px 0 0;
+      border: 0;
     }
-    .meta td:last-child { border-right: 0; }
+    .meta td:last-child { padding-right: 0; }
     .meta-label {
-      display: block;
-      font-size: 7.5px;
-      letter-spacing: 0.6px;
-      text-transform: uppercase;
-      color: #94a3b8;
-      font-weight: 700;
-      margin-bottom: 2px;
+      font-size: 8px;
+      font-weight: 500;
+      color: #6B7280;
     }
     .meta-value {
-      display: block;
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #0f172a;
+      font-size: 10px;
+      font-weight: bold;
+      color: #111827;
     }
 
-    /* —— Cards —— */
-    .card {
+    .parties {
       width: 100%;
-      border: 1px solid #e2e8f0;
-      margin-bottom: 12px;
-      background: #fff;
+      margin: 0 0 12px;
+      border-collapse: collapse;
+      page-break-inside: avoid;
     }
-    .card-head {
-      background: #0f172a;
-      padding: 6px 10px;
-      font-size: 8.5px;
-      letter-spacing: 0.7px;
-      text-transform: uppercase;
-      font-weight: 800;
-      color: #fff;
+    .parties td {
+      border: 0;
+      vertical-align: top;
+      font-size: 9px;
+      color: #374151;
+      line-height: 1.25;
     }
-    .card-body { padding: 10px; }
-
-    .client-grid td {
+    .parties .party-top {
       width: 50%;
-      padding: 3px 12px 3px 0;
-      border: 0;
+      padding: 5px 0 2px;
+      border-top: 1px solid #111827;
     }
-    .field-label {
-      display: block;
+    .parties .to {
+      padding-left: 16px;
+    }
+    .parties .party-bot {
+      padding: 2px 0 5px;
+      border-bottom: 1px solid #111827;
+      font-size: 9px;
+      color: #111827;
+      font-weight: bold;
+      line-height: 1.25;
+    }
+    .party-label {
       font-size: 7.5px;
-      color: #94a3b8;
+      font-weight: 500;
+      color: #6B7280;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
-      font-weight: 700;
-      margin-bottom: 1px;
     }
-    .field-value {
-      display: block;
+    .party-name {
+      font-family: "AcidGrotesk", "Inter", Helvetica, sans-serif;
       font-size: 10.5px;
-      color: #0f172a;
-      font-weight: 700;
+      font-weight: bold;
+      color: #111827;
     }
-    .notes {
-      margin-top: 8px;
-      padding: 7px 9px;
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-      font-size: 9.5px;
-      color: #166534;
-      font-weight: 600;
-    }
-
-    .section-label {
-      margin: 2px 0 6px;
-      font-size: 8.5px;
-      letter-spacing: 0.7px;
+    .event-label {
+      font-size: 7.5px;
+      font-weight: 500;
+      color: #6B7280;
       text-transform: uppercase;
-      color: #64748b;
-      font-weight: 800;
+      white-space: nowrap;
+      padding-right: 8px;
+    }
+    .event-muted {
+      color: #6B7280;
+      font-weight: normal;
+    }
+    .event-sep {
+      color: #9CA3AF;
+      font-weight: normal;
     }
 
-    /* —— Items —— */
+    .items {
+      width: 100%;
+      margin-bottom: 4px;
+      border-collapse: collapse;
+    }
     .items thead th {
-      background: #0f172a;
-      color: #fff;
-      font-size: 8px;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      font-weight: 800;
-      padding: 7px 8px;
+      padding: 2px 0 4px;
       border: 0;
+      border-bottom: 1px solid #E5E7EB;
+      font-size: 8px;
+      font-weight: 500;
+      color: #6B7280;
       text-align: left;
+      line-height: 1.2;
+      vertical-align: bottom;
     }
     .items thead th.right { text-align: right; }
     .items tbody td {
-      padding: 8px;
-      border-bottom: 1px solid #f1f5f9;
+      padding: 6px 0;
+      border: 0;
+      border-bottom: 1px solid #F3F4F6;
+      font-size: 10px;
+      color: #111827;
       vertical-align: middle;
-      color: #1e293b;
-      background: #fff;
-    }
-    .items tbody tr:nth-child(even) td { background: #fafbfc; }
-
-    .thumb {
-      width: 40px;
-      height: 40px;
-      object-fit: cover;
-      border: 1px solid #e2e8f0;
-      display: block;
-    }
-    .thumb-empty {
-      width: 40px;
-      height: 40px;
-      border: 1px solid #e2e8f0;
-      background: #f1f5f9;
-      color: #94a3b8;
-      font-size: 7px;
-      text-align: center;
-      line-height: 40px;
-      font-weight: 700;
-    }
-    .product-name {
-      font-size: 11px;
-      font-weight: 800;
-      color: #0f172a;
-      margin: 0;
+      page-break-inside: avoid;
       line-height: 1.25;
+    }
+    .items tbody td.right { text-align: right; }
+    .product-name {
+      margin: 0;
+      font-size: 10.5px;
+      font-weight: bold;
+      color: #111827;
+      line-height: 1.3;
     }
     .product-meta {
       margin: 2px 0 0;
       font-size: 8.5px;
-      color: #64748b;
+      color: #6B7280;
+      font-weight: 500;
+    }
+    .thumb {
+      width: 32px;
+      height: 32px;
+      object-fit: cover;
+      border: 1px solid #E5E7EB;
+      display: block;
+      background: #F9FAFB;
+    }
+    .thumb-empty {
+      width: 32px;
+      height: 32px;
+      border: 1px solid #E5E7EB;
+      background: #F3F4F6;
+      color: #9CA3AF;
+      font-size: 11px;
       font-weight: 600;
+      text-align: center;
+      line-height: 32px;
+      font-family: "AcidGrotesk", "Inter", Helvetica, sans-serif;
     }
-    .discount-tag {
-      display: inline-block;
-      margin-top: 3px;
-      padding: 1px 6px;
-      background: #fffbeb;
-      color: #92400e;
-      border: 1px solid #fcd34d;
-      font-size: 8px;
-      font-weight: 800;
-    }
-    .muted { color: #64748b; }
+    .muted { color: #6B7280; }
     .right { text-align: right; }
     .nowrap { white-space: nowrap; }
-    .strike { text-decoration: line-through; color: #94a3b8; font-size: 9px; }
+    .strike { text-decoration: line-through; color: #9CA3AF; font-size: 8.5px; }
 
-    /* —— Totals —— */
-    .totals-wrap { width: 100%; margin-top: 10px; margin-bottom: 14px; }
-    .totals-box {
-      width: 260px;
-      border: 1px solid #e2e8f0;
-      background: #fff;
+    .totals-wrap {
+      width: 100%;
+      margin-top: 4px;
+      margin-bottom: 16px;
+      page-break-inside: avoid;
     }
+    .totals-box { width: 250px; }
     .totals-box td {
-      padding: 7px 12px;
+      padding: 3px 0;
       border: 0;
       font-size: 10.5px;
-      border-bottom: 1px solid #f1f5f9;
     }
-    .totals-box .label { color: #64748b; font-weight: 700; }
-    .totals-box .value { text-align: right; font-weight: 800; color: #0f172a; }
-    .totals-box .grand td {
-      background: #0f172a;
-      color: #fff;
-      padding: 9px 12px;
-      font-size: 11px;
-      font-weight: 800;
-      border-bottom: 0;
+    .totals-box .label {
+      color: #6B7280;
+      font-weight: 500;
+      text-align: left;
     }
-    .totals-box .grand .value {
-      color: #6ee7b7;
-      font-size: 14px;
-    }
-    .iva-note {
-      margin: 0;
-      font-size: 8.5px;
-      color: #64748b;
+    .totals-box .value {
+      text-align: right;
       font-weight: 600;
-      line-height: 1.45;
-      padding-right: 12px;
+      color: #111827;
+    }
+    .totals-box .total-row td {
+      padding: 6px 6px;
+      border-top: 1px solid #111827;
+      font-weight: bold;
+      font-size: 10.5px;
+      color: #0F6FFF;
+      background-color: #F3F4F6;
+    }
+    .totals-box .total-row .label {
+      color: #0F6FFF;
+      font-weight: bold;
+      background-color: #F3F4F6;
+    }
+    .totals-box .total-row .value {
+      font-size: 10.5px;
+      color: #0F6FFF;
+      font-weight: bold;
+      border-bottom: 0;
+      padding-bottom: 6px;
+      background-color: #F3F4F6;
+    }
+    .totals-box .due-row td {
+      padding-top: 4px;
+      font-weight: 600;
+      font-size: 10.5px;
+      color: #111827;
     }
 
-    /* —— Legal —— */
-    .legal {
-      border-left: 3px solid #94a3b8;
-      background: #f8fafc;
-      padding: 8px 10px;
-      margin-bottom: 12px;
-      font-size: 8.5px;
-      color: #475569;
+    .notes {
+      margin: 0 0 16px;
+      padding: 12px 0 0;
+      border-top: 1px solid #E5E7EB;
+      font-size: 10px;
+      color: #374151;
       line-height: 1.5;
+      page-break-inside: avoid;
     }
-    .legal strong {
-      color: #0f172a;
+    .notes-label {
       display: block;
-      margin-bottom: 2px;
-      font-size: 8px;
-      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      font-size: 8.5px;
+      font-weight: 500;
+      color: #6B7280;
       text-transform: uppercase;
-      font-weight: 800;
     }
 
-    /* —— Payments —— */
-    .pay {
-      width: 100%;
-      border: 1px solid #e2e8f0;
-      background: #fff;
-      page-break-inside: avoid;
-      margin-top: 2px;
-      border-collapse: collapse;
-    }
-    .pay-head {
-      background: #0f172a;
-      color: #fff;
+    .legal {
+      margin: 0 0 18px;
       font-size: 8.5px;
-      letter-spacing: 0.7px;
-      text-transform: uppercase;
-      font-weight: 800;
-      padding: 6px 10px;
+      color: #6B7280;
+      line-height: 1.55;
     }
-    .pay-col {
-      width: 50%;
-      padding: 8px 10px;
-      border: 0;
-      border-right: 1px solid #f1f5f9;
-      border-bottom: 1px solid #f1f5f9;
-      vertical-align: top;
-    }
-    .pay-col-last { border-right: 0; }
-    .pay-inner { width: 100%; border-collapse: collapse; }
-    .pay-logo-cell {
-      width: 48px;
-      padding: 0 8px 0 0;
-      border: 0;
-      vertical-align: middle;
-      text-align: center;
-    }
-    .pay-text-cell { padding: 0; border: 0; vertical-align: middle; }
-    .bank-logo {
-      max-width: 42px;
-      max-height: 42px;
-      width: auto;
-      height: auto;
-      display: block;
-      margin: 0 auto;
-      background: #fff;
-      border: 1px solid #f1f5f9;
-      padding: 2px;
-    }
-    .bank-logo-empty {
-      width: 42px;
-      height: 42px;
-      background: #f1f5f9;
-      color: #94a3b8;
-      font-size: 6.5px;
-      font-weight: 800;
-      text-align: center;
-      line-height: 42px;
-      border: 1px solid #e2e8f0;
-      margin: 0 auto;
-    }
-    .pay-lines {
-      margin: 0;
-      padding: 0;
-      font-size: 8.5px;
-      line-height: 12px;
-      color: #1e293b;
-    }
-    .pay-lines b { color: #64748b; font-weight: 700; }
 
     .footer-tiny {
-      margin-top: 14px;
-      padding-top: 8px;
-      border-top: 1px solid #e2e8f0;
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid #E5E7EB;
       text-align: center;
       font-size: 8px;
-      color: #94a3b8;
-      font-weight: 600;
-      letter-spacing: 0.3px;
+      color: #9CA3AF;
+      font-weight: 500;
     }
 
     @media print {
@@ -417,20 +365,13 @@
     </div>
     {% endif %}
 
-    <table class="header">
+    <table class="topbar">
       <tr>
         <td style="width: 42%;">
           <img class="logo" src="{% static 'img/TotalLogo.png' %}" alt="MixLab">
-          <p class="brand-sub">Experiencias · Eventos · Mixología</p>
         </td>
-        <td style="width: 58%;" class="doc-block">
-          <div class="doc-badge">{% if is_factura %}Factura{% else %}Cotización{% endif %}</div>
-          <p class="doc-title">{% if is_factura %}FAC-{{ quote.id }}{% else %}COT-{{ quote.id }}{% endif %}</p>
-          {% if is_factura %}
-          <p class="doc-validity">Documento de pago · Ref. COT-{{ quote.id }}</p>
-          {% else %}
-          <p class="doc-validity">Válida por 1 día desde la emisión</p>
-          {% endif %}
+        <td style="width: 58%;">
+          <h1 class="doc-title">{% if is_factura %}Factura{% else %}Cotización{% endif %}</h1>
         </td>
       </tr>
     </table>
@@ -438,87 +379,70 @@
     <table class="meta">
       <tr>
         <td>
-          <span class="meta-label">Fecha de emisión</span>
-          <span class="meta-value">{{ quote.created_at|date:"d/m/Y" }} · {{ quote.created_at|date:"H:i" }}</span>
+          <font class="meta-label">{% if is_factura %}Número de factura{% else %}Número de cotización{% endif %}</font><br>
+          <font class="meta-value">{% if is_factura %}FAC-{{ quote.id }}{% else %}COT-{{ quote.id }}{% endif %}</font>
         </td>
         <td>
-          <span class="meta-label">Vigencia hasta</span>
-          <span class="meta-value">{{ expires_at|date:"d/m/Y" }} · {{ expires_at|date:"H:i" }}</span>
+          <font class="meta-label">Fecha de emisión</font><br>
+          <font class="meta-value">{{ quote.created_at|date:"d/m/Y" }}</font>
         </td>
         <td>
-          <span class="meta-label">Elaborada por</span>
-          <span class="meta-value">
-            {% if quote.created_by %}
-              {{ quote.created_by.get_full_name|default:quote.created_by.username }}
-            {% else %}
-              MixLab
-            {% endif %}
-          </span>
+          {% if event_date %}
+          <font class="meta-label">Fecha del evento</font><br>
+          <font class="meta-value">{{ event_date|date:"d/m/Y" }}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}</font>
+          {% else %}
+          <font class="meta-label">{% if is_factura %}Vence{% else %}Vigencia hasta{% endif %}</font><br>
+          <font class="meta-value">{{ expires_at|date:"d/m/Y" }}</font>
+          {% endif %}
         </td>
       </tr>
     </table>
 
-    <div class="card">
-      <div class="card-head">Datos del cliente</div>
-      <div class="card-body">
-        <table class="client-grid">
-          <tr>
-            <td>
-              <span class="field-label">Cliente</span>
-              <span class="field-value">{{ quote.display_client_name|default:"—" }}</span>
-            </td>
-            <td>
-              <span class="field-label">Teléfono / WhatsApp</span>
-              <span class="field-value">{{ quote.display_client_phone|default:"—" }}</span>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <span class="field-label">Correo</span>
-              <span class="field-value">{{ quote.display_client_email|default:"—" }}</span>
-            </td>
-            <td>
-              <span class="field-label">Ubicación</span>
-              <span class="field-value">
-                {% if quote.display_client_departamento or quote.display_client_city %}
-                  {{ quote.display_client_departamento|default:"" }}{% if quote.display_client_departamento and quote.display_client_city %} · {% endif %}{{ quote.display_client_city|default:"" }}
-                {% else %}
-                  —
-                {% endif %}
-              </span>
-            </td>
-          </tr>
-          {% if quote.display_client_document %}
-          <tr>
-            <td colspan="2">
-              <span class="field-label">Cédula / documento</span>
-              <span class="field-value">{{ quote.display_client_document }}</span>
-            </td>
-          </tr>
-          {% endif %}
-        </table>
-        {% if quote.notes %}
-        <div class="notes">{{ quote.notes }}</div>
-        {% endif %}
-      </div>
-    </div>
+    <table class="parties">
+      <tr>
+        <td class="party-top">
+          <font class="party-label">De</font><br>
+          <font class="party-name">MIXLAB</font><br>
+          {% if site_settings.company_legal_name %}{{ site_settings.company_legal_name }}<br>{% endif %}
+          {% if site_settings.company_nit %}C.C. {{ site_settings.company_nit }}<br>{% endif %}
+          {% if site_settings.company_department or site_settings.address_city %}{{ site_settings.company_department }}{% if site_settings.company_department and site_settings.address_city %}, {% endif %}{{ site_settings.address_city }}<br>{% endif %}
+          {% if site_settings.company_address %}{{ site_settings.company_address }}<br>{% endif %}
+          {% if site_settings.contact_email %}{{ site_settings.contact_email }}<br>{% endif %}
+          {% if site_settings.contact_phone %}{{ site_settings.contact_phone }}{% endif %}
+        </td>
+        <td class="party-top to">
+          <font class="party-label">Facturar a</font><br>
+          <font class="party-name">{{ quote.display_client_name|default:"—" }}</font><br>
+          {% if quote.display_client_document %}{% if quote.is_empresa_client %}NIT{% else %}Doc.{% endif %} {{ quote.display_client_document }}<br>{% endif %}
+          {% if bill_city or bill_departamento %}{{ bill_city }}{% if bill_city and bill_departamento %}, {% endif %}{{ bill_departamento }}<br>{% endif %}
+          {% if quote.display_client_email %}{{ quote.display_client_email }}<br>{% endif %}
+          {% if quote.display_client_phone %}{{ quote.display_client_phone }}{% endif %}
+        </td>
+      </tr>
+      {% if has_event %}
+      <tr>
+        <td class="party-bot" colspan="2">
+          <font class="event-label">Evento</font>
+          {% if event_date %}{{ event_date|date:"d/m/Y" }}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}{% endif %}
+          {% if event_location %}{% if event_date %} <span class="event-sep">·</span> {% endif %}<span class="event-muted">{{ event_location }}</span>{% endif %}
+          {% if bill_city or bill_departamento %}{% if event_date or event_location %} <span class="event-sep">·</span> {% endif %}{{ bill_city }}{% if bill_city and bill_departamento %}, {% endif %}{{ bill_departamento }}{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td class="party-bot" colspan="2" style="font-size:1px; line-height:1px; padding:0; height:0;">&nbsp;</td>
+      </tr>
+      {% endif %}
+    </table>
 
-    <p class="section-label">Detalle{% if show_iva %} · con IVA{% else %} · sin desglose de IVA{% endif %}</p>
     <table class="items">
       <thead>
         <tr>
-          {% if show_iva %}
-          <th style="width: 48%;">Producto / servicio</th>
+          <th style="width: 44%;">Descripción</th>
           <th class="right" style="width: 10%;">Cant.</th>
-          <th class="right" style="width: 14%;">Base</th>
-          <th class="right" style="width: 14%;">IVA</th>
-          <th class="right" style="width: 14%;">Subtotal</th>
-          {% else %}
-          <th style="width: 58%;">Producto / servicio</th>
-          <th class="right" style="width: 12%;">Cant.</th>
-          <th class="right" style="width: 15%;">P. unitario</th>
-          <th class="right" style="width: 15%;">Subtotal</th>
-          {% endif %}
+          <th class="right" style="width: 12%;">Desc.</th>
+          <th class="right" style="width: 17%;">P. unitario</th>
+          <th class="right" style="width: 17%;">Importe</th>
         </tr>
       </thead>
       <tbody>
@@ -527,13 +451,13 @@
           <td>
             <table style="width:100%; border-collapse:collapse;">
               <tr>
-                <td style="width:48px; padding:0 8px 0 0; border:0; vertical-align:middle;">
+                <td style="width:38px; padding:0 8px 0 0; border:0; vertical-align:middle;">
                   {% if it.line_images.all %}
                   <img class="thumb" src="{{ it.line_images.all.0.image.url }}" alt="">
                   {% elif it.product and it.product.image %}
                   <img class="thumb" src="{{ it.product.image.url }}" alt="">
                   {% else %}
-                  <div class="thumb-empty">—</div>
+                  <div class="thumb-empty">{{ it.thumb_initial|default:"·" }}</div>
                   {% endif %}
                 </td>
                 <td style="padding:0; border:0; vertical-align:middle;">
@@ -542,38 +466,32 @@
                   <p class="product-meta">{{ it.product.category.name }}</p>
                   {% endif %}
                   {% if it.discount_unit and it.discount_unit > 0 %}
-                  <span class="discount-tag">
-                    Desc. {{ it.discount_unit|pesos_colombianos }}
-                    · <span class="strike">{{ it.original_unit_price|pesos_colombianos }}</span>
-                  </span>
-                  {% endif %}
-                  {% comment %}Solo fotos adicionales (evita duplicar la miniatura){% endcomment %}
-                  {% if it.line_images.all|length > 1 %}
-                  <div style="margin-top:4px;">
-                    {% for img in it.line_images.all %}
-                      {% if not forloop.first %}
-                      <img src="{{ img.image.url }}" alt="" style="width:56px;height:40px;object-fit:cover;margin:0 3px 3px 0;border:1px solid #e2e8f0;">
-                      {% endif %}
-                    {% endfor %}
-                  </div>
+                  <p class="product-meta">
+                    Lista <span class="strike">{{ it.original_unit_price|pesos_colombianos }}</span>
+                  </p>
                   {% endif %}
                 </td>
               </tr>
             </table>
           </td>
           <td class="right nowrap">{{ it.quantity }}</td>
-          {% if show_iva %}
-          <td class="right nowrap">{{ it.base_subtotal|pesos_colombianos }}</td>
-          <td class="right nowrap">{{ it.iva_subtotal|pesos_colombianos }}</td>
-          <td class="right nowrap"><strong>{{ it.subtotal|pesos_colombianos }}</strong></td>
-          {% else %}
+          <td class="right nowrap">
+            {% if it.discount_unit and it.discount_unit > 0 %}
+              {% if it.discount_percent and it.discount_percent > 0 %}
+                −{{ it.discount_percent }}%
+              {% else %}
+                −{{ it.discount_unit|pesos_colombianos }}
+              {% endif %}
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
           <td class="right nowrap">{{ it.unit_price|pesos_colombianos }}</td>
           <td class="right nowrap"><strong>{{ it.subtotal|pesos_colombianos }}</strong></td>
-          {% endif %}
         </tr>
         {% empty %}
         <tr>
-          <td colspan="{% if show_iva %}5{% else %}4{% endif %}" class="muted" style="text-align:center; padding:18px;">Sin productos en esta cotización.</td>
+          <td colspan="5" class="muted" style="text-align:center; padding:20px;">Sin productos en esta cotización.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -581,95 +499,58 @@
 
     <table class="totals-wrap">
       <tr>
-        <td style="border:0; padding:0; width:55%; vertical-align:bottom;">
-          {% if show_iva %}
-          <p class="iva-note">Precios con base e IVA. El total ya incluye IVA. Documento informativo.</p>
-          {% else %}
-          <p class="iva-note">Detalle sin desglose de IVA. El total puede incluir impuestos según la factura final.</p>
-          {% endif %}
-        </td>
-        <td style="border:0; padding:0; width:45%;" align="right">
+        <td style="border:0; padding:0; width:52%;"></td>
+        <td style="border:0; padding:0; width:48%;" align="right">
           <table class="totals-box" align="right">
             {% if show_iva %}
             <tr>
-              <td class="label">Base imponible</td>
+              <td class="label">Subtotal</td>
               <td class="value">{{ total_base|pesos_colombianos }}</td>
             </tr>
             <tr>
-              <td class="label">IVA</td>
+              <td class="label">IVA / impuestos</td>
               <td class="value">{{ total_iva|pesos_colombianos }}</td>
             </tr>
-            {% endif %}
-            <tr class="grand">
-              <td>Total</td>
+            {% else %}
+            <tr>
+              <td class="label">Subtotal</td>
               <td class="value">{{ quote.total|pesos_colombianos }}</td>
+            </tr>
+            {% endif %}
+            <tr class="total-row">
+              <td class="label" bgcolor="#F3F4F6">Total</td>
+              <td class="value" bgcolor="#F3F4F6">{{ quote.total|pesos_colombianos }}</td>
             </tr>
           </table>
         </td>
       </tr>
     </table>
 
-    <div class="legal">
-      <strong>Condiciones</strong>
-      Esta cotización es un documento informativo y no constituye factura.
-      {% if show_iva %}
-      Los valores muestran base e IVA; el total ya incluye IVA.
-      {% else %}
-      Este formato no desglosa IVA por línea; la factura se emitirá conforme a la normatividad vigente.
-      {% endif %}
-      Validez: 1 día desde la emisión. Precios sujetos a disponibilidad.
+    {% if notes_display %}
+    <div class="notes">
+      <span class="notes-label">Notas / descripción del servicio</span>
+      {{ notes_display|linebreaksbr }}
     </div>
+    {% endif %}
 
-    <table class="pay">
-      <tr>
-        <td class="pay-head" colspan="2">Métodos de pago</td>
-      </tr>
-      {% if payment_methods %}
-        {% for pm in payment_methods %}
-          {% if forloop.counter0|divisibleby:2 %}<tr>{% endif %}
-          <td class="pay-col{% if not forloop.counter0|divisibleby:2 %} pay-col-last{% endif %}">
-            <table class="pay-inner">
-              <tr>
-                <td class="pay-logo-cell">
-                  {% if pm.bank_logo %}
-                  <img class="bank-logo" src="{{ pm.bank_logo.url }}" alt="">
-                  {% else %}
-                  <div class="bank-logo-empty">BANCO</div>
-                  {% endif %}
-                </td>
-                <td class="pay-text-cell">
-                  <p class="pay-lines">
-                    <b>Tipo:</b> {{ pm.get_account_type_display }}<br/>
-                    <b>Banco:</b> {{ pm.bank_name|default:"—" }}<br/>
-                    <b>Titular:</b> {{ pm.holder_name }}<br/>
-                    <b>{{ pm.get_document_type_display }}:</b> {{ pm.document_number }}<br/>
-                    <b>Cuenta:</b> {{ pm.account_number }}{% if pm.breb_key %}<br/>
-                    <b>Llave BREB:</b> {{ pm.breb_key }}{% endif %}
-                  </p>
-                </td>
-              </tr>
-            </table>
-          </td>
-          {% if forloop.counter|divisibleby:2 %}
-          </tr>
-          {% elif forloop.last %}
-          <td class="pay-col pay-col-last">&nbsp;</td>
-          </tr>
-          {% endif %}
-        {% endfor %}
+    <p class="legal">
+      {% if is_factura %}
+      Documento de pago emitido por MIXLAB
+      {% if site_settings.company_legal_name %}({{ site_settings.company_legal_name }}){% endif %}.
+      Referencia COT-{{ quote.id }}.
       {% else %}
-      <tr>
-        <td class="pay-col pay-col-last" colspan="2">
-          <p class="pay-lines" style="color:#64748b;">
-            Configura los métodos de pago en Inventario → Configuración del sitio.
-          </p>
-        </td>
-      </tr>
+      Esta cotización es un documento informativo y no constituye factura electrónica.
+      {% if show_iva %}Los valores muestran base e IVA; el total ya incluye IVA.{% else %}Este documento no incluye IVA. Este formato no desglosa IVA por línea; la factura se emitirá conforme a la normatividad vigente.{% endif %}
+      Toda retención e impuesto aplicable será un cargo adicional a cargo de la empresa cliente; el total cotizado es el monto a consignar a MIXLAB.
+      Vigencia: 1 día desde la emisión. Precios sujetos a disponibilidad.
       {% endif %}
-    </table>
+    </p>
 
     <p class="footer-tiny">
-      MixLab · {% if is_factura %}Factura FAC-{{ quote.id }} (ref. COT-{{ quote.id }}){% else %}Cotización COT-{{ quote.id }}{% endif %}
+      MIXLAB
+      {% if site_settings.company_legal_name %} · {{ site_settings.company_legal_name }}{% endif %}
+      {% if site_settings.company_nit %} · C.C. {{ site_settings.company_nit }}{% endif %}
+      · {% if is_factura %}FAC-{{ quote.id }} (ref. COT-{{ quote.id }}){% else %}COT-{{ quote.id }}{% endif %}
       · {{ quote.created_at|date:"d/m/Y H:i" }}
       {% if show_paid_watermark %} · PAGADO{% endif %}
     </p>

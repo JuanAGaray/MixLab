@@ -658,7 +658,7 @@
         · Estado cotización: {{ quote.get_quotation_status_display }}
         · Pedido: {{ quote.get_order_status_display }}
       </p>
-    </div>
+      </div>
     <div class="qd-toolbar">
       {% if can_edit_quote %}
       <a class="qd-btn qd-btn-accent" href="{% url 'store:quotation_edit' quotation_id=quote.id %}">
@@ -756,7 +756,7 @@
           {% endif %}
           <li id="qd-lazy-action-extras" class="qd-lazy-mount" aria-busy="true"></li>
         </ul>
-        </div>
+    </div>
       </div>
       </div>
     </div>
@@ -769,7 +769,7 @@
       <div>
         <div class="fw-bold" style="color:#166534;">Cotización cerrada · Pago total recibido</div>
         <div class="qd-help mb-0">Pago recibido. Emite la <strong>factura electrónica DIAN</strong> o descarga el comprobante interno.</div>
-      </div>
+        </div>
       <div class="d-flex flex-wrap gap-2">
         <a class="qd-btn qd-btn-success" href="{% url 'store:quotation_dian_invoice' quotation_id=quote.id %}" id="qd-dian-banner-btn">
           <i class="bi bi-receipt-cutoff"></i>
@@ -778,15 +778,15 @@
         <a class="qd-btn qd-btn-outline-success" href="{% url 'store:quotation_invoice_download' quotation_id=quote.id %}?iva=1">
           <i class="bi bi-download"></i> Comprobante FAC
         </a>
-      </div>
-    </div>
-  </div>
+        </div>
+        </div>
+        </div>
   {% endif %}
 
   <div class="qd-card qd-client-card mb-3">
     <div class="qd-card-head">
       <h5>Datos del cliente</h5>
-    </div>
+        </div>
     <div class="qd-card-body">
       <div class="qd-client-grid">
         <div class="qd-client-field">
@@ -798,7 +798,7 @@
           <div class="qd-value">{{ quote.display_client_name|default:"—" }}</div>
         </div>
         <div class="qd-client-field">
-          <div class="qd-label">Cédula / documento</div>
+          <div class="qd-label">{% if quote.is_empresa_client %}NIT{% else %}Cédula / documento{% endif %}</div>
           <div class="qd-value">{{ quote.display_client_document|default:"—" }}</div>
         </div>
         <div class="qd-client-field">
@@ -843,7 +843,7 @@
   <div class="qd-card mb-3" id="combo-event-section">
     <div class="qd-card-head d-flex align-items-center justify-content-between gap-2 flex-wrap">
       <h5 class="mb-0"><i class="bi bi-calendar-event me-1"></i> Evento agendado</h5>
-      {% if request.user.is_staff %}
+  {% if request.user.is_staff %}
       <a class="qd-btn qd-btn-soft"
          href="{% url 'store:inventory_combo_booking_edit' booking_id=combo_booking.id %}?next={{ request.path }}">
         <i class="bi bi-pencil"></i> Editar fecha

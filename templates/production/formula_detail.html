@@ -1,0 +1,48 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">{{ formula.code }} · {{ formula.get_status_display }}</p>
+      <h1 class="ops-title">{{ formula.name }}</h1>
+      <p class="ops-subtitle">Base {{ formula.base_qty }} {{ formula.base_uom.code }} · Costo est. ${{ formula.estimated_cost|floatformat:0 }}
+        {% if formula.output_product %} · Terminado: {{ formula.output_product.name }}{% endif %}
+      </p>
+    </div>
+    <div class="ops-head-actions">
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:formula_scale' formula.pk %}">Escalar</a>
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:formula_edit' formula.pk %}">Editar borrador</a>
+      <form method="post" action="{% url 'production:formula_publish' formula.pk %}" class="d-inline">{% csrf_token %}
+        <button class="btn btn-dark btn-sm">Publicar versión</button>
+      </form>
+    </div>
+  </header>
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6">Ingredientes borrador</h2>
+        <table class="table table-sm"><thead><tr><th>Ítem</th><th>Cant.</th><th>UoM</th></tr></thead>
+        <tbody>
+        {% for line in draft %}
+          <tr>
+            <td>{% if line.raw_material %}{{ line.raw_material.name }}{% else %}{{ line.component_product.name }} (semi){% endif %}</td>
+            <td>{{ line.quantity }}</td><td>{{ line.uom.code }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="3" class="text-muted">Sin ingredientes</td></tr>{% endfor %}
+        </tbody></table>
+      </div></div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6">Versiones publicadas</h2>
+        {% for v in versions %}
+          <div class="border-bottom py-2">
+            <strong>v{{ v.version }}</strong> · {{ v.base_qty }} {{ v.base_uom.code }} · ${{ v.estimated_cost|floatformat:0 }}
+            <div class="small text-muted">{{ v.frozen_at|date:"d/m/Y H:i" }}</div>
+          </div>
+        {% empty %}<p class="text-muted small mb-0">Aún no hay versiones.</p>{% endfor %}
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

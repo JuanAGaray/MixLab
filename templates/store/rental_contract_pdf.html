@@ -1,4 +1,4 @@
-{% load store_tags static %}
+﻿{% load store_tags static %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -130,14 +130,14 @@
   <h1>Contrato de Arrendamiento de Bien Mueble</h1>
   <p class="meta">
     Cotización COT-{{ quote.id }} · {{ today|date:"d/m/Y" }} ·
-    {{ settings.company_legal_name|default:"MIXLAB SAS" }}
+    {{ settings.company_legal_name|default:"MIXLAB" }}
   </p>
 
   <!-- IDENTIFICACIÓN DE LAS PARTES -->
   <h2>1. Identificación de las partes</h2>
   <div class="box">
     <p><span class="label">Arrendador</span><br>
-      <span class="value">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</span><br>
+      <span class="value">{{ settings.company_legal_name|default:"MIXLAB" }}</span><br>
       NIT: {{ settings.company_nit|default:"902031074-1" }}
       {% if settings.company_matricula %} · Matrícula mercantil No. {{ settings.company_matricula }}{% endif %}<br>
       {% if settings.company_rep_name %}Representante legal: {{ settings.company_rep_name }}<br>{% endif %}
@@ -358,7 +358,7 @@
       <td>
         <div class="sign-line">
           <strong>ARRENDADOR</strong><br>
-          {{ settings.company_legal_name|default:"MIXLAB SAS" }}<br>
+          {{ settings.company_legal_name|default:"MIXLAB" }}<br>
           NIT {{ settings.company_nit|default:"902031074-1" }}<br>
           {% if settings.company_rep_name %}{{ settings.company_rep_name }}{% else %}Firma / Representante legal{% endif %}
         </div>

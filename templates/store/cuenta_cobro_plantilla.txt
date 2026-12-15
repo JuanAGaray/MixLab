@@ -1,5 +1,5 @@
 ================================================================================
-PLANTILLA DE CUENTA DE COBRO — MIXLAB SAS (Colombia)
+PLANTILLA DE CUENTA DE COBRO — MIXLAB (Colombia)
 Formato de referencia con variables [ENTRE CORCHETES]
 ================================================================================
 
@@ -31,7 +31,7 @@ Correo:                 [CORREO ELECTRONICO]
 ────────────────────────────────────────
 II. ACREEDOR (BENEFICIARIO)
 ────────────────────────────────────────
-Razón social:           [RAZON SOCIAL]                    Ej: MIXLAB SAS
+Razón social:           [RAZON SOCIAL]                    Ej: MIXLAB
 NIT:                    [NIT ACREEDOR]                    Ej: 902031074-1
 Matrícula mercantil:    [NUMERO MATRICULA]
 Dirección:              [DIRECCION ACREEDOR]
@@ -109,7 +109,7 @@ VI. DECLARACIÓN Y NORMATIVIDAD
 ────────────────────────────────────────
 - Cuenta de cobro según Art. 617 Estatuto Tributario.
 - Retenciones según Arts. 383 a 404 E.T. y normativa DIAN.
-- MIXLAB SAS es persona jurídica obligada a facturar electrónicamente.
+- MIXLAB opera como persona natural (con NIT) y facturación electrónica cuando aplique.
 - Esta cuenta de cobro NO reemplaza la factura electrónica.
 - Tras el pago se emitirá factura electrónica según Resolución DIAN [NUMERO].
 

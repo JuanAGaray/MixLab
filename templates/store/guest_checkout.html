@@ -33,9 +33,11 @@
                         </div>
                       {% endif %}
                       <div>
-                        <div class="fw-medium">{{ item.product.name }}</div>
+                        <div class="fw-medium">{{ item.display_name|default:item.product.name }}</div>
                         <div class="text-muted small">
-                          {% if item.product.has_discount %}
+                          {% if item.variation %}
+                            {{ item.unit_price|pesos_colombianos }}
+                          {% elif item.product.has_discount %}
                             <span class="text-decoration-line-through">{{ item.product.price|pesos_colombianos }}</span>
                             <span class="text-danger fw-bold">{{ item.product.selling_price|pesos_colombianos }}</span>
                           {% else %}

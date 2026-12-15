@@ -19,6 +19,7 @@ from django.contrib.auth import authenticate, login as auth_login
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.http import JsonResponse, HttpResponse
 from django.db.models import Q, Count, Min, Max, Sum, Prefetch
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError
@@ -58,6 +59,12 @@ from .forms import (
     EventLandingLeadForm,
 )
 from .models import Quotation, QuotationItem, QuotationItemImage, QuotationServiceReview, ServiceBonusCoupon
+from .cart_utils import (
+    iter_session_cart,
+    parse_session_cart_key,
+    resolve_variation,
+    session_cart_key,
+)
 
 # IVA en Colombia (por defecto 19%). Los precios ya incluyen IVA en este proyecto.
 IVA_RATE = Decimal('0.19')
@@ -152,7 +159,7 @@ def _parse_quote_schedule_fields(post) -> dict:
     }
 
 
-def _sync_quotation_event_date_note(quote: Quotation, event_date, event_time=None) -> None:
+def _sync_quotation_event_date_note(quote: Quotation, event_date, event_time=None, location_text='') -> None:
     date_txt = event_date.strftime('%d/%m/%Y')
     if event_time:
         date_txt = f'{date_txt} {event_time.strftime("%H:%M")}'
@@ -162,6 +169,21 @@ def _sync_quotation_event_date_note(quote: Quotation, event_date, event_time=Non
         notes_q = re.sub(r'^Fecha evento:.*$', new_line, notes_q, count=1, flags=re.MULTILINE)
     else:
         notes_q = (notes_q.rstrip() + '\n' + new_line).strip() if notes_q.strip() else new_line
+
+    location_text = (location_text or '').strip()
+    if location_text:
+        loc_line = f'Dirección evento: {location_text[:500]}'
+        if re.search(r'^Dirección evento:.*$', notes_q, flags=re.MULTILINE | re.IGNORECASE):
+            notes_q = re.sub(
+                r'^Dirección evento:.*$',
+                loc_line,
+                notes_q,
+                count=1,
+                flags=re.MULTILINE | re.IGNORECASE,
+            )
+        else:
+            notes_q = (notes_q.rstrip() + '\n' + loc_line).strip()
+
     quote.notes = notes_q
     quote.save(update_fields=['notes', 'updated_at'])
 
@@ -236,7 +258,12 @@ def _create_or_update_quotation_booking(request, quote: Quotation, schedule: dic
         booking.client_city = client_city[:100]
         booking.save()
 
-    _sync_quotation_event_date_note(quote, schedule['event_date'], schedule.get('event_time'))
+    _sync_quotation_event_date_note(
+        quote,
+        schedule['event_date'],
+        schedule.get('event_time'),
+        schedule.get('location_text') or '',
+    )
 
     # Copiar sabores de la cotización a notas del booking
     flavor_match = re.search(
@@ -318,12 +345,12 @@ def _restore_stock_for_quotation(quotation: Quotation) -> bool:
         if getattr(product, 'is_rental', False) or getattr(product, 'product_type', '') == 'rental':
             continue
         try:
-            qty = int(it.quantity or 0)
-        except (TypeError, ValueError):
-            qty = 0
+            qty = Decimal(str(it.quantity or 0))
+        except Exception:
+            qty = Decimal('0')
         if qty <= 0:
             continue
-        current_stock = int(product.stock or 0)
+        current_stock = Decimal(str(product.stock or 0))
         new_stock = current_stock + qty
         if new_stock != current_stock:
             product.stock = new_stock
@@ -420,15 +447,15 @@ def _deduct_stock_for_quotation(quotation: Quotation):
         if getattr(product, 'is_rental', False) or getattr(product, 'product_type', '') == 'rental':
             continue
         try:
-            qty = int(it.quantity or 0)
-        except (TypeError, ValueError):
-            qty = 0
+            qty = Decimal(str(it.quantity or 0))
+        except Exception:
+            qty = Decimal('0')
         if qty <= 0:
             continue
-        current_stock = int(product.stock or 0)
+        current_stock = Decimal(str(product.stock or 0))
         new_stock = current_stock - qty
         if new_stock < 0:
-            new_stock = 0
+            new_stock = Decimal('0')
         if new_stock != current_stock:
             product.stock = new_stock
             product.save(update_fields=['stock'])
@@ -454,26 +481,30 @@ def home(request):
     from django.utils import timezone
     from datetime import timedelta
 
-    featured_products = list(Product.objects.filter(available=True).select_related('category')[:8])
-    total_products = Product.objects.filter(available=True).count()
+    featured_products = list(
+        Product.objects.filter(available=True).select_related('category').order_by('-created_at')[:8]
+    )
+    total_products = cache.get('home_total_products')
+    if total_products is None:
+        total_products = Product.objects.filter(available=True).count()
+        cache.set('home_total_products', total_products, 120)
     now = timezone.now()
     recent_cutoff = now - timedelta(days=30)
 
-    # Get cart quantities for authenticated users
     cart_quantities = {}
     if request.user.is_authenticated:
         try:
             cart_obj = Cart.objects.get(user=request.user)
-            for item in cart_obj.items.all():
-                cart_quantities[item.product.id] = item.quantity
+            for item in cart_obj.items.only('product_id', 'quantity'):
+                cart_quantities[item.product_id] = cart_quantities.get(item.product_id, 0) + item.quantity
         except Cart.DoesNotExist:
             pass
     else:
         session_cart = request.session.get('cart', {})
         for product_id_str, quantity in session_cart.items():
             try:
-                product_id = int(product_id_str)
-                cart_quantities[product_id] = quantity
+                product_id, _vid = parse_session_cart_key(product_id_str)
+                cart_quantities[product_id] = cart_quantities.get(product_id, 0) + int(quantity)
             except (ValueError, TypeError):
                 continue
 
@@ -495,16 +526,19 @@ def home(request):
     product_prefetch = Prefetch(
         'products',
         queryset=(
-            Product.objects
-            .prefetch_related('rental_prices', 'attributes')
-            .order_by('-available', '-created_at')[:10]
+            Product.objects.filter(available=True)
+            .select_related('category')
+            .order_by('-created_at')[:8]
         ),
         to_attr='preview_products',
     )
-    category_showcases = list(
-        Category.objects.prefetch_related(product_prefetch).order_by('name')[:8]
-    )
-    category_showcases = [c for c in category_showcases if c.preview_products]
+    category_showcases = cache.get('home_category_showcases')
+    if category_showcases is None:
+        category_showcases = [
+            c for c in Category.objects.prefetch_related(product_prefetch).order_by('name')[:8]
+            if getattr(c, 'preview_products', None)
+        ]
+        cache.set('home_category_showcases', category_showcases, 90)
 
     context = {
         'featured_products': featured_products,
@@ -661,7 +695,7 @@ def _event_landing_context(request, combo: RentalCombo, *, form=None, lead_ok=Fa
         },
         {
             'q': '¿Los insumos son seguros / tienen INVIMA?',
-            'a': 'Trabajamos con bases y concentrados con respaldo sanitario. MixLab SAS es empresa formal (NIT registrado) y operamos con buenas prácticas en evento.',
+            'a': 'Trabajamos con bases y concentrados con respaldo sanitario. MixLab opera formalmente como persona natural (con NIT registrado) y con buenas prácticas en evento.',
         },
         {
             'q': '¿Con cuánta anticipación debo reservar?',
@@ -1044,7 +1078,7 @@ def alianzas(request):
 
 def product_list(request):
     """Catálogo de productos (tienda) con filtros y ordenamiento."""
-    products = Product.objects.filter(available=True)
+    products = Product.objects.filter(available=True).select_related('category')
 
     # --- Filtros básicos ---
     category_slug = request.GET.get('category', '').strip()
@@ -1107,16 +1141,16 @@ def product_list(request):
     if request.user.is_authenticated:
         try:
             cart_obj = Cart.objects.get(user=request.user)
-            for item in cart_obj.items.all():
-                cart_quantities[item.product.id] = item.quantity
+            for item in cart_obj.items.only('product_id', 'quantity'):
+                cart_quantities[item.product_id] = cart_quantities.get(item.product_id, 0) + item.quantity
         except Cart.DoesNotExist:
             pass
     else:
         session_cart = request.session.get('cart', {})
         for product_id_str, quantity in session_cart.items():
             try:
-                product_id = int(product_id_str)
-                cart_quantities[product_id] = quantity
+                product_id, _vid = parse_session_cart_key(product_id_str)
+                cart_quantities[product_id] = cart_quantities.get(product_id, 0) + int(quantity)
             except (ValueError, TypeError):
                 continue
 
@@ -1138,42 +1172,39 @@ def product_list(request):
         product.cart_quantity = cart_quantities.get(product.id, 0)
         product.presentation_value = presentations_map.get(product.id)
 
-    # Categorías con conteo
-    category_qs = Category.objects.annotate(
-        product_count=Count('products', filter=Q(products__available=True))
-    )
-
-    # Rango global de precios
-    price_range = Product.objects.filter(available=True).aggregate(
-        min_price_global=Min('price'), max_price_global=Max('price')
-    )
-
-    # Atributos para filtro (productos sin filtrar por atributo, con category/search/price)
-    products_for_attrs = Product.objects.filter(available=True)
-    if category_slug:
-        products_for_attrs = products_for_attrs.filter(category__slug=category_slug)
-    if search_query:
-        products_for_attrs = products_for_attrs.filter(
-            Q(name__icontains=search_query)
-            | Q(description__icontains=search_query)
-            | Q(keywords__icontains=search_query)
+    category_qs = cache.get('catalog_category_counts')
+    if category_qs is None:
+        category_qs = list(
+            Category.objects.annotate(
+                product_count=Count('products', filter=Q(products__available=True))
+            )
         )
-    if min_price is not None and min_price > 0:
-        products_for_attrs = products_for_attrs.filter(price__gte=min_price)
-    if max_price is not None and max_price > 0:
-        products_for_attrs = products_for_attrs.filter(price__lte=max_price)
+        cache.set('catalog_category_counts', category_qs, 180)
 
+    price_range = cache.get('catalog_price_range')
+    if price_range is None:
+        price_range = Product.objects.filter(available=True).aggregate(
+            min_price_global=Min('price'), max_price_global=Max('price')
+        )
+        cache.set('catalog_price_range', price_range, 180)
+
+    attr_cache_key = f'catalog_attrs:{category_slug}'
     attr_options = []
-    if products_for_attrs.exists():
-        attr_options = (
-            ProductAttribute.objects.filter(product__in=products_for_attrs)
-            .values('key', 'value')
+    if not search_query and min_price in (None, Decimal('0')) and max_price in (None, Decimal('0')):
+        attr_options = cache.get(attr_cache_key)
+    if attr_options is None:
+        attr_qs = ProductAttribute.objects.filter(product__available=True)
+        if category_slug:
+            attr_qs = attr_qs.filter(product__category__slug=category_slug)
+        attr_options = list(
+            attr_qs.values('key', 'value')
             .annotate(count=Count('product', distinct=True))
-            .order_by('key', 'value')
+            .order_by('key', 'value')[:40]
         )
+        if not search_query:
+            cache.set(attr_cache_key, attr_options, 180)
 
-    # Productos destacados (proxy "mejor valorados")
-    top_products = Product.objects.filter(available=True).order_by('-created_at')[:3]
+    top_products = list(Product.objects.filter(available=True).order_by('-created_at')[:3])
 
     context = {
         'products': page_obj,
@@ -1197,58 +1228,60 @@ def product_list(request):
 
 def product_detail(request, slug):
     """Product detail page"""
-    product = get_object_or_404(Product, slug=slug, available=True)
-    
-    # Get images ordered by primary first (primary images appear first)
-    # This ensures that images with is_primary=True come first
-    images = product.images.all().order_by('-is_primary', 'created_at')
-    
-    # Determine which image to show as primary
-    # Priority: 1) product.image (main product image field), 2) ProductImage with is_primary=True, 3) First ProductImage
-    primary_image = None
-    
-    # First priority: product.image field (same as home page)
-    if product.image:
-        primary_image = product.image
-    
-    # Second priority: ProductImage marked as primary (if product.image doesn't exist)
-    if not primary_image and images.exists():
-        primary_image_obj = images.filter(is_primary=True).first()
-        if primary_image_obj:
-            primary_image = primary_image_obj
-        else:
-            # Third priority: First ProductImage
-            primary_image = images.first()
-    
-    # Get attributes
-    attributes = product.attributes.all().order_by('order', 'key')
-    
-    # Get cart quantity for this product
+    product = get_object_or_404(
+        Product.objects.select_related('category').prefetch_related(
+            Prefetch('images', queryset=ProductImage.objects.order_by('-is_primary', 'created_at')),
+            Prefetch('attributes', queryset=ProductAttribute.objects.order_by('order', 'key')),
+            Prefetch(
+                'variations',
+                queryset=ProductVariation.objects.order_by('variation_type', 'value'),
+                to_attr='available_variations',
+            ),
+        ),
+        slug=slug,
+        available=True,
+    )
+
+    images = list(product.images.all())
+    primary_image = product.image or None
+    if not primary_image:
+        for img in images:
+            if img.is_primary:
+                primary_image = img
+                break
+        if not primary_image and images:
+            primary_image = images[0]
+
+    attributes = list(product.attributes.all())
+    variations = list(getattr(product, 'available_variations', []))
+
     cart_quantity = 0
     if request.user.is_authenticated:
         try:
             cart_obj = Cart.objects.get(user=request.user)
-            try:
-                cart_item = cart_obj.items.get(product=product)
-                cart_quantity = cart_item.quantity
-            except CartItem.DoesNotExist:
-                pass
+            cart_quantity = sum(
+                item.quantity for item in cart_obj.items.filter(product=product).only('quantity')
+            )
         except Cart.DoesNotExist:
             pass
     else:
         session_cart = request.session.get('cart', {})
-        cart_quantity = session_cart.get(str(product.id), 0)
-    
-    related_qs = product.related_products.filter(available=True)
-    if related_qs.exists():
-        related_products = related_qs[:8]
-    else:
-        related_products = Product.objects.filter(
-            category=product.category,
-            available=True
-        ).exclude(id=product.id)[:8]
+        if isinstance(session_cart, dict):
+            for key, qty in session_cart.items():
+                try:
+                    pid, _vid = parse_session_cart_key(key)
+                    if pid == product.id:
+                        cart_quantity += int(qty)
+                except (TypeError, ValueError):
+                    continue
 
-    # Favoritos (solo logueados)
+    related_products = list(product.related_products.filter(available=True)[:8])
+    if not related_products and product.category_id:
+        related_products = list(
+            Product.objects.filter(category_id=product.category_id, available=True)
+            .exclude(id=product.id)[:8]
+        )
+
     is_favorited = False
     if request.user.is_authenticated:
         try:
@@ -1256,20 +1289,13 @@ def product_detail(request, slug):
             is_favorited = FavoriteProduct.objects.filter(user=request.user, product=product).exists()
         except Exception:
             is_favorited = False
-    
-    # Debug: Print primary_image info
-    # print(f"Primary image: {primary_image}")
-    # print(f"Primary image type: {type(primary_image)}")
-    # if primary_image:
-    #     print(f"Has .image attr: {hasattr(primary_image, 'image')}")
-    #     if hasattr(primary_image, 'image'):
-    #         print(f"Primary image.image: {primary_image.image}")
-    
+
     context = {
         'product': product,
         'images': images,
         'primary_image': primary_image,
         'attributes': attributes,
+        'variations': variations,
         'cart_quantity': cart_quantity,
         'related_products': related_products,
         'is_favorited': is_favorited,
@@ -1281,35 +1307,11 @@ def cart(request):
     """Shopping cart page"""
     if request.user.is_authenticated:
         cart_obj, created = Cart.objects.get_or_create(user=request.user)
-        cart_items = cart_obj.items.all()
-        cart_total = cart_obj.total
-        cart_item_count = cart_obj.item_count
+        cart_items = list(cart_obj.items.select_related('product', 'variation'))
+        cart_total = sum((item.subtotal for item in cart_items), Decimal('0.00'))
+        cart_item_count = sum(item.quantity for item in cart_items)
     else:
-        # Handle anonymous user cart from session
-        from decimal import Decimal
-        cart_items = []
-        cart_total = Decimal('0.00')
-        session_cart = request.session.get('cart', {})
-        for product_id_str, quantity in session_cart.items():
-            try:
-                product = Product.objects.get(id=int(product_id_str), available=True)
-                # Create a temporary cart item-like object
-                class TempCartItem:
-                    def __init__(self, product, quantity):
-                        self.product = product
-                        self.quantity = quantity
-                        self.id = product.id
-                    
-                    @property
-                    def subtotal(self):
-                        return self.product.selling_price * self.quantity
-                
-                item = TempCartItem(product, quantity)
-                cart_items.append(item)
-                cart_total += item.subtotal
-            except (Product.DoesNotExist, ValueError):
-                continue
-        cart_item_count = sum(session_cart.values()) if isinstance(session_cart, dict) else 0
+        cart_items, cart_total, cart_item_count = iter_session_cart(request.session.get('cart', {}))
     
     context = {
         'cart_items': cart_items,
@@ -1324,9 +1326,11 @@ def add_to_cart(request, product_id):
     product = get_object_or_404(Product, id=product_id, available=True)
     quantity = int(request.POST.get('quantity', 1))
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
-    
-    # No permitir agregar si no hay stock o cantidad inválida
-    if product.stock <= 0:
+    variation = resolve_variation(product, request.POST.get('variation_id'))
+    available_stock = variation.stock if variation else product.stock
+    display_name = f'{product.name} · {variation.value}' if variation else product.name
+
+    if available_stock <= 0:
         error_message = 'Este producto no tiene stock disponible.'
         if is_ajax:
             return JsonResponse({
@@ -1338,34 +1342,33 @@ def add_to_cart(request, product_id):
         return redirect('store:product_detail', slug=product.slug)
     if quantity < 1:
         quantity = 1
-    # Validate stock
-    if quantity > product.stock:
-        error_message = f'No hay suficiente stock. Solo hay {product.stock} unidades disponibles.'
+    if quantity > available_stock:
+        error_message = f'No hay suficiente stock. Solo hay {available_stock} unidades disponibles.'
         if is_ajax:
             return JsonResponse({
                 'success': False,
                 'error': error_message,
-                'available_stock': product.stock,
+                'available_stock': available_stock,
             }, status=400)
         messages.error(request, error_message)
         return redirect('store:product_detail', slug=product.slug)
-    
+
     if request.user.is_authenticated:
         cart_obj, created = Cart.objects.get_or_create(user=request.user)
         cart_item, created = CartItem.objects.get_or_create(
             cart=cart_obj,
             product=product,
+            variation=variation,
             defaults={'quantity': quantity}
         )
         if not created:
-            # Check if adding more would exceed stock
-            if cart_item.quantity + quantity > product.stock:
-                error_message = f'No hay suficiente stock. Solo hay {product.stock} unidades disponibles.'
+            if cart_item.quantity + quantity > available_stock:
+                error_message = f'No hay suficiente stock. Solo hay {available_stock} unidades disponibles.'
                 if is_ajax:
                     return JsonResponse({
                         'success': False,
                         'error': error_message,
-                        'available_stock': product.stock,
+                        'available_stock': available_stock,
                         'product_id': product.id,
                         'cart_quantity': cart_item.quantity,
                     }, status=400)
@@ -1373,44 +1376,45 @@ def add_to_cart(request, product_id):
                 return redirect('store:product_detail', slug=product.slug)
             cart_item.quantity += quantity
             cart_item.save()
-        
-        cart_item_count = cart_obj.item_count
+
+        cart_item_count = sum(item.quantity for item in cart_obj.items.only('quantity'))
+        line_qty = cart_item.quantity
     else:
-        # Handle anonymous user
         cart = request.session.get('cart', {})
-        product_id_str = str(product_id)
-        current_quantity = cart.get(product_id_str, 0)
-        
-        # Check if adding more would exceed stock
-        if current_quantity + quantity > product.stock:
-            error_message = f'No hay suficiente stock. Solo hay {product.stock} unidades disponibles.'
+        product_id_str = session_cart_key(product_id, variation.id if variation else None)
+        current_quantity = int(cart.get(product_id_str, 0) or 0)
+
+        if current_quantity + quantity > available_stock:
+            error_message = f'No hay suficiente stock. Solo hay {available_stock} unidades disponibles.'
             if is_ajax:
                 return JsonResponse({
                     'success': False,
                     'error': error_message,
-                    'available_stock': product.stock,
+                    'available_stock': available_stock,
                     'product_id': product.id,
                     'cart_quantity': current_quantity,
                 }, status=400)
             messages.error(request, error_message)
             return redirect('store:product_detail', slug=product.slug)
-        
+
         cart[product_id_str] = current_quantity + quantity
         request.session['cart'] = cart
         request.session.modified = True
-        cart_item_count = sum(cart.values())
-    
+        cart_item_count = sum(int(v) for v in cart.values())
+        line_qty = cart[product_id_str]
+
     if is_ajax:
         return JsonResponse({
             'success': True,
-            'product_name': product.name,
+            'product_name': display_name,
             'cart_item_count': cart_item_count,
             'product_id': product.id,
-            'product_stock': product.stock,
-            'cart_quantity': cart.get(str(product_id), 0) if not request.user.is_authenticated else cart_item.quantity,
+            'product_stock': available_stock,
+            'cart_quantity': line_qty,
+            'variation_id': variation.id if variation else None,
         })
-    
-    messages.success(request, f'{product.name} agregado al carrito')
+
+    messages.success(request, f'{display_name} agregado al carrito')
     return redirect('store:cart')
 
 
@@ -1426,19 +1430,21 @@ def update_cart_item(request, item_id):
     
     if request.user.is_authenticated:
         try:
-            cart_item = CartItem.objects.get(id=item_id, cart__user=request.user)
+            cart_item = CartItem.objects.select_related('product', 'variation').get(
+                id=int(item_id), cart__user=request.user
+            )
             product = cart_item.product
-            
-            # Validate stock
-            if quantity > product.stock:
-                error_message = f'No hay suficiente stock. Solo hay {product.stock} unidades disponibles.'
+            available_stock = cart_item.variation.stock if cart_item.variation_id else product.stock
+
+            if quantity > available_stock:
+                error_message = f'No hay suficiente stock. Solo hay {available_stock} unidades disponibles.'
                 if is_ajax:
                     return JsonResponse({
                         'success': False,
                         'error': error_message,
-                        'available_stock': product.stock,
+                        'available_stock': available_stock,
                         'product_id': product.id,
-                        'product_stock': product.stock,
+                        'product_stock': available_stock,
                     }, status=400)
                 messages.error(request, error_message)
                 return redirect('store:cart')
@@ -1457,11 +1463,11 @@ def update_cart_item(request, item_id):
                 product_stock = product.stock
                 cart_item.delete()
             
-            cart_item_count = cart_obj.item_count
+            cart_item_count = sum(i.quantity for i in cart_obj.items.only('quantity'))
             cart_total = cart_obj.total
             product_id = product.id
-            product_stock = product.stock
-        except CartItem.DoesNotExist:
+            product_stock = available_stock
+        except (CartItem.DoesNotExist, ValueError, TypeError):
             if is_ajax:
                 return JsonResponse({
                     'success': False,
@@ -1470,28 +1476,27 @@ def update_cart_item(request, item_id):
             messages.error(request, 'Item no encontrado')
             return redirect('store:cart')
     else:
-        # Handle anonymous user
         cart = request.session.get('cart', {})
-        product_id_str = str(item_id)  # In session, item_id is product_id
-        
-        # Get product to validate stock
+        product_id_str = str(item_id)
         try:
-            product = Product.objects.get(id=int(product_id_str), available=True)
-            
-            # Validate stock
-            if quantity > product.stock:
-                error_message = f'No hay suficiente stock. Solo hay {product.stock} unidades disponibles.'
+            pid, vid = parse_session_cart_key(product_id_str)
+            product = Product.objects.get(id=pid, available=True)
+            variation = ProductVariation.objects.filter(id=vid, product=product).first() if vid else None
+            available_stock = variation.stock if variation else product.stock
+
+            if quantity > available_stock:
+                error_message = f'No hay suficiente stock. Solo hay {available_stock} unidades disponibles.'
                 if is_ajax:
                     return JsonResponse({
                         'success': False,
                         'error': error_message,
-                        'available_stock': product.stock,
+                        'available_stock': available_stock,
                         'product_id': product.id,
-                        'product_stock': product.stock,
+                        'product_stock': available_stock,
                     }, status=400)
                 messages.error(request, error_message)
                 return redirect('store:cart')
-        except Product.DoesNotExist:
+        except (Product.DoesNotExist, ValueError, TypeError):
             if is_ajax:
                 return JsonResponse({
                     'success': False,
@@ -1499,31 +1504,24 @@ def update_cart_item(request, item_id):
                 }, status=404)
             messages.error(request, 'Producto no encontrado')
             return redirect('store:cart')
-        
+
         if quantity > 0:
             cart[product_id_str] = quantity
         else:
             cart.pop(product_id_str, None)
-        
+
         request.session['cart'] = cart
         request.session.modified = True
-        
-        # Calculate cart count and total for anonymous users
-        cart_item_count = sum(cart.values())
-        cart_total = Decimal('0.00')
+
+        items, cart_total, cart_item_count = iter_session_cart(cart)
         item_subtotal = Decimal('0.00')
-        
-        for pid_str, qty in cart.items():
-            try:
-                p = Product.objects.get(id=int(pid_str), available=True)
-                if pid_str == product_id_str:
-                    item_subtotal = p.selling_price * qty
-                cart_total += p.selling_price * qty
-            except Product.DoesNotExist:
-                continue
-        
+        for it in items:
+            if str(it.id) == product_id_str:
+                item_subtotal = it.subtotal
+                break
+
         product_id = product.id
-        product_stock = product.stock
+        product_stock = available_stock
         final_quantity = quantity
     
     # Handle AJAX requests
@@ -1548,14 +1546,16 @@ def remove_from_cart(request, item_id):
     
     if request.user.is_authenticated:
         try:
-            cart_item = CartItem.objects.get(id=item_id, cart__user=request.user)
+            cart_item = CartItem.objects.select_related('product', 'variation').get(
+                id=int(item_id), cart__user=request.user
+            )
             product_id = cart_item.product.id
-            product_stock = cart_item.product.stock
+            product_stock = cart_item.variation.stock if cart_item.variation_id else cart_item.product.stock
             cart_item.delete()
             cart_obj = Cart.objects.get(user=request.user)
-            cart_item_count = cart_obj.item_count
+            cart_item_count = sum(i.quantity for i in cart_obj.items.only('quantity'))
             cart_total = cart_obj.total
-        except CartItem.DoesNotExist:
+        except (CartItem.DoesNotExist, ValueError, TypeError):
             if is_ajax:
                 return JsonResponse({
                     'success': False,
@@ -1564,31 +1564,22 @@ def remove_from_cart(request, item_id):
             messages.error(request, 'Item no encontrado')
             return redirect('store:cart')
     else:
-        # Handle anonymous user
         cart = request.session.get('cart', {})
-        product_id_str = str(item_id)  # In session, item_id is product_id
-        
+        product_id_str = str(item_id)
         try:
-            product = Product.objects.get(id=int(product_id_str), available=True)
+            pid, vid = parse_session_cart_key(product_id_str)
+            product = Product.objects.get(id=pid, available=True)
+            variation = ProductVariation.objects.filter(id=vid, product=product).first() if vid else None
             product_id = product.id
-            product_stock = product.stock
-        except Product.DoesNotExist:
+            product_stock = variation.stock if variation else product.stock
+        except (Product.DoesNotExist, ValueError, TypeError):
             product_id = None
             product_stock = 0
-        
+
         cart.pop(product_id_str, None)
         request.session['cart'] = cart
         request.session.modified = True
-        
-        # Calculate cart count and total for anonymous users
-        cart_item_count = sum(cart.values())
-        cart_total = Decimal('0.00')
-        for pid_str, qty in cart.items():
-            try:
-                p = Product.objects.get(id=int(pid_str), available=True)
-                cart_total += p.selling_price * qty
-            except Product.DoesNotExist:
-                continue
+        _items, cart_total, cart_item_count = iter_session_cart(cart)
     
     # Handle AJAX requests
     if is_ajax:
@@ -1613,7 +1604,7 @@ def checkout(request):
         return redirect('accounts:login')
 
     cart_obj, created = Cart.objects.get_or_create(user=request.user)
-    cart_items = list(cart_obj.items.all())
+    cart_items = list(cart_obj.items.select_related('product', 'variation'))
 
     if not cart_items:
         messages.warning(request, 'Tu carrito está vacío')
@@ -1713,10 +1704,14 @@ def checkout(request):
 
             running_total = Decimal('0.00')
             for item in cart_items:
-                price = item.product.selling_price
+                price = getattr(item, 'unit_price', None) or item.product.selling_price
+                custom_name = ''
+                if getattr(item, 'variation_id', None) or getattr(item, 'variation', None):
+                    custom_name = getattr(item, 'display_name', '') or ''
                 qitem = QuotationItem.objects.create(
                     quotation=quotation_obj,
                     product=item.product,
+                    custom_name=custom_name,
                     quantity=item.quantity,
                     unit_price=price,
                     subtotal=price * item.quantity,
@@ -1762,44 +1757,12 @@ def guest_checkout(request):
 
     from decimal import Decimal
 
-    # Construir carrito desde sesión
     session_cart = request.session.get('cart', {})
     if not isinstance(session_cart, dict) or not session_cart:
         messages.warning(request, 'Tu carrito está vacío')
         return redirect('store:cart')
 
-    cart_items = []
-    cart_total = Decimal('0.00')
-    ids = []
-    for pid_str in session_cart.keys():
-        try:
-            ids.append(int(pid_str))
-        except (TypeError, ValueError):
-            continue
-    products = Product.objects.filter(id__in=ids, available=True).in_bulk()
-
-    class TempCartItem:
-        def __init__(self, product, quantity):
-            self.product = product
-            self.quantity = quantity
-            self.id = product.id
-
-        @property
-        def subtotal(self):
-            return self.product.selling_price * self.quantity
-
-    for pid_str, qty in session_cart.items():
-        try:
-            pid = int(pid_str)
-            q = int(qty)
-        except (TypeError, ValueError):
-            continue
-        product = products.get(pid)
-        if not product or q <= 0:
-            continue
-        item = TempCartItem(product, q)
-        cart_items.append(item)
-        cart_total += item.subtotal
+    cart_items, cart_total, _count = iter_session_cart(session_cart)
 
     if not cart_items:
         messages.warning(request, 'Tu carrito está vacío')
@@ -1843,10 +1806,14 @@ def guest_checkout(request):
 
             running_total = Decimal('0.00')
             for item in cart_items:
-                price = item.product.selling_price
+                price = getattr(item, 'unit_price', None) or item.product.selling_price
+                custom_name = ''
+                if getattr(item, 'variation_id', None) or getattr(item, 'variation', None):
+                    custom_name = getattr(item, 'display_name', '') or ''
                 qitem = QuotationItem.objects.create(
                     quotation=quotation_obj,
                     product=item.product,
+                    custom_name=custom_name,
                     quantity=item.quantity,
                     unit_price=price,
                     subtotal=price * item.quantity,
@@ -1903,36 +1870,18 @@ def guest_checkout_login(request):
         messages.error(request, 'Usuario o contraseña incorrectos.')
         return redirect('store:guest_checkout')
 
-    # Asociar carrito de sesión al carrito del usuario
     if isinstance(session_cart, dict) and session_cart:
         cart_obj, _ = Cart.objects.get_or_create(user=user)
-        # Cargar productos válidos
-        ids = []
-        for pid_str in session_cart.keys():
-            try:
-                ids.append(int(pid_str))
-            except (TypeError, ValueError):
-                continue
-        products = Product.objects.filter(id__in=ids, available=True).in_bulk()
-
-        for pid_str, qty in session_cart.items():
-            try:
-                pid = int(pid_str)
-                q = int(qty)
-            except (TypeError, ValueError):
-                continue
-            if q <= 0:
-                continue
-            product = products.get(pid)
-            if not product:
-                continue
+        session_items, _total, _count = iter_session_cart(session_cart)
+        for sitem in session_items:
             item, created = CartItem.objects.get_or_create(
                 cart=cart_obj,
-                product=product,
-                defaults={'quantity': q},
+                product=sitem.product,
+                variation=sitem.variation,
+                defaults={'quantity': sitem.quantity},
             )
             if not created:
-                item.quantity += q
+                item.quantity += sitem.quantity
                 item.save()
 
     # Hacemos login (rota la sesión pero ya tenemos el carrito en DB)
@@ -2510,7 +2459,9 @@ def inventory_dashboard(request):
     }
 
     sale_products = list(
-        sale_qs.select_related('category').order_by('category__name', 'name')
+        sale_qs.select_related('category')
+        .prefetch_related('variations')
+        .order_by('category__name', 'name')
     )
     products_by_cat_id = {}
     uncategorized = []
@@ -2556,6 +2507,7 @@ def inventory_dashboard(request):
             'sale_by_category': sale_by_category,
             'sale_products_count': len(sale_products),
             'inv_categories': Category.objects.order_by('name'),
+            'variation_type_choices': ProductVariation.VARIATION_TYPE_CHOICES,
         },
     )
 
@@ -2604,7 +2556,7 @@ def inventory_list(request):
     """List all products for inventory management (cards por categoría)."""
     products = list(
         Product.objects.select_related('category')
-        .prefetch_related('rental_prices')
+        .prefetch_related('rental_prices', 'variations')
         .order_by('category__name', 'name')
     )
     products_by_cat_id = {}
@@ -2645,6 +2597,7 @@ def inventory_list(request):
         'products_by_category': products_by_category,
         'products_count': len(products),
         'inv_categories': Category.objects.order_by('name'),
+        'variation_type_choices': ProductVariation.VARIATION_TYPE_CHOICES,
     }
     return render(request, 'store/inventory/product_list.html', context)
 
@@ -2909,7 +2862,7 @@ def inventory_edit(request, product_id):
             try:
                 if product.product_type == 'rental':
                     _process_rental_prices(request, product)
-                    product.stock = int(request.POST.get('stock', product.stock) or 0)
+                    product.stock = Decimal(str(request.POST.get('stock', product.stock) or 0).replace(',', '.'))
                     product.available = request.POST.get('available') == 'on'
                     product.rental_brand = (request.POST.get('rental_brand') or '').strip()
                     product.rental_model = (request.POST.get('rental_model') or '').strip()
@@ -2937,7 +2890,7 @@ def inventory_edit(request, product_id):
                     product.price = Decimal(str(request.POST.get('price', product.price) or 0))
                     pr = request.POST.get('promotional_price')
                     product.promotional_price = Decimal(pr) if pr else None
-                    product.stock = int(request.POST.get('stock', product.stock) or 0)
+                    product.stock = Decimal(str(request.POST.get('stock', product.stock) or 0).replace(',', '.'))
                     product.available = request.POST.get('available') == 'on'
                     product.save(update_fields=['purchase_cost', 'price', 'promotional_price', 'stock', 'available'])
                     ProductRentalPrice.objects.filter(product=product).delete()
@@ -3098,15 +3051,30 @@ def inventory_duplicate(request, product_id):
             is_primary=img.is_primary,
         )
     for var in product.variations.all():
+        new_sku = None
+        src_sku = (var.sku or '').strip()
+        if src_sku:
+            suffix = '-copy'
+            base = src_sku[: max(1, 50 - len(suffix))]
+            candidate = f'{base}{suffix}'[:50]
+            n = 2
+            while ProductVariation.objects.filter(sku=candidate).exists():
+                suffix = f'-copy{n}'
+                base = src_sku[: max(1, 50 - len(suffix))]
+                candidate = f'{base}{suffix}'[:50]
+                n += 1
+            new_sku = candidate
         new_var = ProductVariation.objects.create(
             product=new_product,
             variation_type=var.variation_type,
             name=var.name,
             value=var.value,
+            description=var.description,
+            price=var.price,
             price_modifier=var.price_modifier,
             stock=0,
             available=var.available,
-            sku='',
+            sku=new_sku,
             image=var.image,
         )
         for vimg in var.images.all():
@@ -3580,6 +3548,7 @@ def inventory_quick_create_product(request):
         product.image = image
     try:
         product.save()
+        _sync_product_variations_from_post(request, product)
     except Exception as exc:
         return JsonResponse({'success': False, 'error': str(exc)}, status=400)
 
@@ -3590,6 +3559,113 @@ def inventory_quick_create_product(request):
         'category_id': category.id,
         'category_name': category.name,
     })
+
+
+def _inventory_variation_payload(variation, base_price=None):
+    from store.templatetags.store_tags import pesos_colombianos
+
+    if base_price is None:
+        try:
+            base_price = Decimal(str(variation.product.price or 0))
+        except Exception:
+            base_price = Decimal('0')
+    own_price = variation.price
+    if own_price is not None:
+        final_price = Decimal(str(own_price))
+    else:
+        final_price = base_price + Decimal(str(variation.price_modifier or 0))
+    return {
+        'id': variation.id,
+        'variation_type': variation.variation_type,
+        'variation_type_display': variation.get_variation_type_display(),
+        'name': variation.name or variation.get_variation_type_display(),
+        'value': variation.value,
+        'description': variation.description or '',
+        'price': str(final_price),
+        'price_display': pesos_colombianos(final_price),
+        'stock': variation.stock,
+        'available': variation.available,
+        'sku': variation.sku or '',
+    }
+
+
+def _sync_product_variations_from_post(request, product):
+    """Crea/actualiza/elimina variaciones enviadas desde el modal rápido."""
+    keep_ids = set()
+    index = 0
+    type_map = dict(ProductVariation.VARIATION_TYPE_CHOICES)
+
+    while index < 80:
+        raw_id = (request.POST.get(f'var_id_{index}') or '').strip()
+        value = (request.POST.get(f'var_value_{index}') or '').strip()
+        var_type = (request.POST.get(f'var_type_{index}') or '').strip()
+        if not raw_id and not value and not var_type:
+            index += 1
+            continue
+        if not var_type:
+            var_type = 'capacity'
+
+        if var_type not in type_map:
+            var_type = 'other'
+        type_label = type_map.get(var_type, 'Variante')
+        name = (request.POST.get(f'var_name_{index}') or '').strip() or type_label
+        if not value:
+            index += 1
+            continue
+
+        price_raw = (request.POST.get(f'var_price_{index}') or '').strip().replace(',', '.')
+        own_price = None
+        if price_raw:
+            try:
+                own_price = Decimal(price_raw)
+                if own_price < 0:
+                    own_price = Decimal('0')
+            except Exception:
+                own_price = None
+
+        stock_raw = (request.POST.get(f'var_stock_{index}') or '0').strip()
+        try:
+            var_stock = max(0, int(stock_raw or 0))
+        except (TypeError, ValueError):
+            var_stock = 0
+
+        available = request.POST.get(f'var_available_{index}') == 'on'
+        sku = (request.POST.get(f'var_sku_{index}') or '').strip()
+
+        variation = None
+        if raw_id.isdigit():
+            variation = ProductVariation.objects.filter(id=int(raw_id), product=product).first()
+        if variation is None:
+            variation = ProductVariation(product=product)
+
+        variation.variation_type = var_type
+        variation.name = name[:100]
+        variation.value = value[:100]
+        variation.description = (request.POST.get(f'var_description_{index}') or '').strip()
+        variation.price = own_price
+        if own_price is not None:
+            try:
+                base = Decimal(str(product.price or 0))
+            except Exception:
+                base = Decimal('0')
+            variation.price_modifier = own_price - base
+        else:
+            variation.price_modifier = Decimal('0')
+        variation.stock = var_stock
+        variation.available = available
+        if sku:
+            variation.sku = sku[:50]
+        elif not variation.sku:
+            variation.sku = f'{product.id}-{var_type}-{slugify(value) or index}'[:50]
+        try:
+            variation.save()
+        except Exception:
+            index += 1
+            continue
+        keep_ids.add(variation.id)
+        index += 1
+
+    ProductVariation.objects.filter(product=product).exclude(id__in=keep_ids).delete()
 
 
 def _inventory_product_card_payload(product):
@@ -3606,9 +3682,19 @@ def _inventory_product_card_payload(product):
         sale_display = pesos_colombianos(product.price)
         cost_display = pesos_colombianos(product.purchase_cost)
 
+    variations = [
+        _inventory_variation_payload(v, Decimal(str(product.price or 0)))
+        for v in product.variations.all()
+    ]
+    variation_labels = [f'{v["value"]}' for v in variations[:4]]
+    if len(variations) > 4:
+        variation_labels.append(f'+{len(variations) - 4}')
+
     return {
         'id': product.id,
         'name': product.name,
+        'slug': product.slug or '',
+        'accent_color': (product.accent_color or '').strip().upper(),
         'stock': product.stock,
         'available': product.available,
         'is_rental': product.is_rental,
@@ -3620,20 +3706,56 @@ def _inventory_product_card_payload(product):
         'purchase_cost_display': cost_display,
         'price_display': sale_display,
         'image_url': product.image.url if product.image else '',
+        'public_url': reverse('store:product_detail', args=[product.slug]) if product.slug else '',
         'detail_url': reverse('store:inventory_detail', args=[product.id]),
         'edit_url': reverse('store:inventory_edit', args=[product.id]),
         'quick_edit_url': reverse('store:inventory_quick_edit_product', args=[product.id]),
         'delete_url': reverse('store:inventory_delete', args=[product.id]),
         'toggle_url': reverse('store:inventory_toggle_available', args=[product.id]),
         'duplicate_url': reverse('store:inventory_duplicate', args=[product.id]),
+        'variations': variations,
+        'variations_count': len(variations),
+        'variations_label': ' · '.join(variation_labels),
     }
+
+
+@staff_member_required
+def inventory_variation_sources(request):
+    """Lista productos con variantes, o devuelve las variantes de uno para copiarlas."""
+    source_id = (request.GET.get('product_id') or '').strip()
+    exclude_id = (request.GET.get('exclude') or '').strip()
+
+    if source_id.isdigit():
+        product = get_object_or_404(Product.objects.prefetch_related('variations'), id=int(source_id))
+        variations = []
+        for v in product.variations.all():
+            payload = _inventory_variation_payload(v, Decimal(str(product.price or 0)))
+            payload['id'] = ''
+            payload['sku'] = ''
+            variations.append(payload)
+        return JsonResponse({
+            'success': True,
+            'product_id': product.id,
+            'product_name': product.name,
+            'variations': variations,
+        })
+
+    qs = Product.objects.annotate(vcount=Count('variations')).filter(vcount__gt=0).order_by('name')
+    if exclude_id.isdigit():
+        qs = qs.exclude(id=int(exclude_id))
+
+    products = [
+        {'id': p.id, 'name': p.name, 'count': p.vcount}
+        for p in qs[:200]
+    ]
+    return JsonResponse({'success': True, 'products': products})
 
 
 @staff_member_required
 def inventory_quick_edit_product(request, product_id):
     """Editar producto rápido desde modal (AJAX GET/POST)."""
     product = get_object_or_404(
-        Product.objects.select_related('category').prefetch_related('rental_prices'),
+        Product.objects.select_related('category').prefetch_related('rental_prices', 'variations'),
         id=product_id,
     )
 
@@ -3649,6 +3771,16 @@ def inventory_quick_edit_product(request, product_id):
     name = (request.POST.get('name') or '').strip()
     if not name:
         return JsonResponse({'success': False, 'error': 'El nombre es obligatorio.'}, status=400)
+
+    slug_raw = (request.POST.get('slug') or '').strip()
+    new_slug = slugify(slug_raw) if slug_raw else slugify(name)
+    if not new_slug:
+        return JsonResponse({'success': False, 'error': 'La URL (slug) no es válida.'}, status=400)
+    if Product.objects.filter(slug=new_slug).exclude(pk=product.pk).exists():
+        return JsonResponse(
+            {'success': False, 'error': f'Ya existe otro producto con la URL “{new_slug}”.'},
+            status=400,
+        )
 
     category_id = (request.POST.get('category') or '').strip()
     if category_id.isdigit():
@@ -3668,13 +3800,25 @@ def inventory_quick_edit_product(request, product_id):
 
     stock_raw = (request.POST.get('stock') or '0').strip()
     try:
-        stock = max(0, int(stock_raw))
-    except (TypeError, ValueError):
+        stock = Decimal(stock_raw.replace(',', '.'))
+        if stock < 0:
+            stock = Decimal('0')
+    except Exception:
         return JsonResponse({'success': False, 'error': 'Stock inválido.'}, status=400)
 
     product.name = name
+    product.slug = new_slug
     product.stock = stock
     product.available = request.POST.get('available') == 'on'
+
+    if request.POST.get('accent_color_clear') == 'on':
+        product.accent_color = ''
+    else:
+        color = (request.POST.get('accent_color') or '').strip()
+        if color and re.fullmatch(r'#[0-9A-Fa-f]{6}', color):
+            product.accent_color = color.upper()
+        elif not color:
+            product.accent_color = ''
 
     if not product.is_rental:
         purchase_cost = _money(request.POST.get('purchase_cost'), '0')
@@ -3692,10 +3836,11 @@ def inventory_quick_edit_product(request, product_id):
 
     try:
         product.save()
+        _sync_product_variations_from_post(request, product)
     except Exception as exc:
         return JsonResponse({'success': False, 'error': str(exc)}, status=400)
 
-    product = Product.objects.select_related('category').prefetch_related('rental_prices').get(id=product.id)
+    product = Product.objects.select_related('category').prefetch_related('rental_prices', 'variations').get(id=product.id)
     return JsonResponse({
         'success': True,
         'product': _inventory_product_card_payload(product),
@@ -4129,6 +4274,46 @@ def _portfolio_base_flavor_products():
         .select_related('category')
         .order_by('category__name', 'name')
     )
+
+
+def _portfolio_event_flavor_products():
+    """Sabores para eventos en portafolio: Pulpa Natural + Sin Alcohol (disponibles)."""
+    return list(
+        Product.objects.filter(available=True)
+        .filter(
+            Q(category__name__icontains='pulpa natural')
+            | Q(category__name__icontains='sin alcohol')
+        )
+        .select_related('category')
+        .order_by('category__name', 'name')
+    )
+
+
+def _portfolio_event_flavor_payload(products=None):
+    """Payload ligero para el carrusel público de sabores."""
+    items = []
+    for product in products if products is not None else _portfolio_event_flavor_products():
+        cat = (product.category.name if product.category_id else '') or ''
+        if 'pulpa' in cat.casefold():
+            group = 'Pulpa natural'
+        elif 'sin alcohol' in cat.casefold():
+            group = 'Sin alcohol'
+        else:
+            group = cat or 'Sabor'
+        image_url = ''
+        try:
+            if product.image:
+                image_url = product.image.url
+        except Exception:
+            image_url = ''
+        items.append({
+            'id': product.id,
+            'name': product.name,
+            'group': group,
+            'image_url': image_url,
+            'accent_color': (getattr(product, 'accent_color', None) or '').strip() or '#0F6FFF',
+        })
+    return items
 
 
 def _portfolio_base_flavor_groups():
@@ -5659,20 +5844,14 @@ def inventory_combo_booking_edit(request, booking_id):
             booking.notes = notes
             booking.save(update_fields=['event_date', 'event_time', 'status', 'notes', 'updated_at'])
 
-            # Sincronizar la línea "Fecha evento:" en notas de la cotización
             quote = booking.quotation
             if quote:
-                date_txt = event_date.strftime('%d/%m/%Y')
-                if event_time:
-                    date_txt = f'{date_txt} {event_time.strftime("%H:%M")}'
-                notes_q = quote.notes or ''
-                new_line = f'Fecha evento: {date_txt}'
-                if re.search(r'^Fecha evento:.*$', notes_q, flags=re.MULTILINE):
-                    notes_q = re.sub(r'^Fecha evento:.*$', new_line, notes_q, count=1, flags=re.MULTILINE)
-                else:
-                    notes_q = (notes_q.rstrip() + '\n' + new_line).strip()
-                quote.notes = notes_q
-                quote.save(update_fields=['notes', 'updated_at'])
+                _sync_quotation_event_date_note(
+                    quote,
+                    event_date,
+                    event_time,
+                    booking.location_text or '',
+                )
 
             messages.success(
                 request,
@@ -5998,375 +6177,8 @@ def _resolve_combo_lines_for_schedule(request, combo: RentalCombo) -> list:
 
 @staff_member_required
 def inventory_combo_schedule(request, combo_id):
-    """
-    Agendar un combo para un cliente (registrado o sin registro):
-    ubicación en mapa, fecha, y variantes/extras adicionales.
-    Genera una cotización vinculada.
-    """
-    combo = get_object_or_404(
-        RentalCombo.objects.prefetch_related(
-            Prefetch(
-                'items',
-                queryset=RentalComboItem.objects.select_related('product', 'category', 'rental_price'),
-            )
-        ),
-        id=combo_id,
-    )
-    clients = (
-        User.objects.filter(is_staff=False)
-        .select_related('profile')
-        .order_by('first_name', 'last_name', 'username')
-    )
-    inventory_products = (
-        Product.objects.filter(available=True)
-        .select_related('category')
-        .order_by('product_type', 'name')
-    )
-    categories = Category.objects.order_by('name')
-
-    # Productos por categoría (para slots del combo + filas modificables)
-    category_products = {}
-    for item in combo.items.all():
-        if item.category_id:
-            category_products[item.id] = list(
-                Product.objects.filter(category_id=item.category_id, available=True)
-                .order_by('-stock', 'name')
-                .values('id', 'name', 'stock', 'product_type', 'price')
-            )
-
-    # Filas del combo con valor sugerido para el formulario
-    schedule_items = []
-    for item in combo.items.all():
-        if item.is_inventory_item:
-            itype = 'inventory'
-        elif item.is_category_item:
-            itype = 'category'
-        else:
-            itype = 'custom'
-        schedule_items.append({
-            'item': item,
-            'type': itype,
-            'suggested_price': _default_schedule_unit_price(item),
-            'slot_products': category_products.get(item.id, []),
-        })
-
-    products_payload = [
-        {
-            'id': p.id,
-            'name': p.name,
-            'type': p.product_type,
-            'price': float(p.price or 0),
-            'category_id': p.category_id,
-        }
-        for p in inventory_products
-    ]
-    categories_payload = [
-        {
-            'id': c.id,
-            'name': c.name,
-            'default_price': float(_default_unit_cost_for_category(c)),
-            'products': [
-                {
-                    'id': p['id'],
-                    'name': p['name'],
-                    'stock': p['stock'],
-                    'product_type': p['product_type'],
-                    'price': float(p['price'] or 0),
-                }
-                for p in Product.objects.filter(category=c, available=True)
-                .order_by('-stock', 'name')
-                .values('id', 'name', 'stock', 'product_type', 'price')
-            ],
-        }
-        for c in categories
-    ]
-
-    form_error = None
-    if request.method == 'POST':
-        try:
-            unregistered = (request.POST.get('client_mode') or '') == 'guest'
-            selected_client = None
-            client_kind = 'natural'
-            client_name = ''
-            client_email = ''
-            client_phone = ''
-            client_document = ''
-            client_departamento = ''
-            client_city = ''
-
-            if not unregistered:
-                client_id = (request.POST.get('existing_client') or '').strip()
-                if not client_id:
-                    raise ValidationError('Selecciona un cliente registrado o marca cliente sin registro.')
-                selected_client = get_object_or_404(User, id=client_id, is_staff=False)
-                client_name = (selected_client.get_full_name() or selected_client.username or '').strip()
-                client_email = (selected_client.email or '').strip()
-                client_kind = 'existing'
-                profile = getattr(selected_client, 'profile', None)
-                if profile:
-                    client_phone = (profile.phone or '').strip()
-                    client_document = (getattr(profile, 'document_number', '') or '').strip()
-                    if (profile.client_type or '') in ('natural', 'empresa'):
-                        client_kind = profile.client_type
-                    client_departamento = (profile.departamento or '').strip()
-                    client_city = (profile.city or '').strip()
-            else:
-                client_kind = (request.POST.get('client_kind') or 'natural').strip()
-                if client_kind not in ('natural', 'empresa'):
-                    client_kind = 'natural'
-                client_name = (request.POST.get('client_name') or '').strip()
-                client_email = (request.POST.get('client_email') or '').strip()
-                client_phone = (request.POST.get('client_phone') or '').strip()
-                client_document = (request.POST.get('client_document') or '').strip()
-                client_departamento = (request.POST.get('client_departamento') or '').strip()
-                client_city = (request.POST.get('client_city') or '').strip()
-                if not client_name:
-                    raise ValidationError('El nombre del cliente es obligatorio.')
-                if not client_phone:
-                    raise ValidationError('El teléfono del cliente es obligatorio.')
-
-            event_date_raw = (request.POST.get('event_date') or '').strip()
-            if not event_date_raw:
-                raise ValidationError('La fecha del evento es obligatoria.')
-            try:
-                from datetime import datetime as _dt
-                event_date = _dt.strptime(event_date_raw, '%Y-%m-%d').date()
-            except ValueError:
-                raise ValidationError('Fecha del evento inválida.')
-
-            event_time = None
-            event_time_raw = (request.POST.get('event_time') or '').strip()
-            if event_time_raw:
-                try:
-                    from datetime import datetime as _dt
-                    event_time = _dt.strptime(event_time_raw, '%H:%M').time()
-                except ValueError:
-                    try:
-                        from datetime import datetime as _dt
-                        event_time = _dt.strptime(event_time_raw, '%H:%M:%S').time()
-                    except ValueError:
-                        raise ValidationError('Hora del evento inválida.')
-
-            location_text = (request.POST.get('location_text') or '').strip()
-            maps_url = (request.POST.get('maps_url') or '').strip()
-            lat_raw = (request.POST.get('latitude') or '').strip()
-            lng_raw = (request.POST.get('longitude') or '').strip()
-            latitude = longitude = None
-            if lat_raw and lng_raw:
-                try:
-                    latitude = Decimal(lat_raw)
-                    longitude = Decimal(lng_raw)
-                except Exception:
-                    raise ValidationError('Coordenadas del mapa inválidas.')
-
-            if not location_text and not (latitude and longitude):
-                raise ValidationError('Marca la ubicación en el mapa o escribe la dirección.')
-
-            notes = (request.POST.get('notes') or '').strip()
-            extras_data = _parse_booking_extras_from_post(request)
-            combo_lines = _resolve_combo_lines_for_schedule(request, combo)
-
-            package_raw = (request.POST.get('package_price') or '').strip().replace(',', '.')
-            if package_raw == '':
-                package_price = Decimal(str(combo.selling_price or 0))
-            else:
-                try:
-                    package_price = Decimal(package_raw)
-                except Exception:
-                    raise ValidationError('Precio del paquete inválido.')
-            if package_price < 0:
-                raise ValidationError('El precio del paquete no puede ser negativo.')
-
-            from django.db import transaction
-            with transaction.atomic():
-                quote_notes_parts = [
-                    f'Agenda combo: {combo.name}',
-                    f'Fecha evento: {event_date.strftime("%d/%m/%Y")}'
-                    + (f' {event_time.strftime("%H:%M")}' if event_time else ''),
-                ]
-                if location_text:
-                    quote_notes_parts.append(f'Ubicación: {location_text}')
-                if maps_url:
-                    quote_notes_parts.append(f'Maps: {maps_url}')
-                if notes:
-                    quote_notes_parts.append(notes)
-                quote_notes = '\n'.join(quote_notes_parts)
-
-                quotation = Quotation.objects.create(
-                    created_by=request.user,
-                    existing_client=selected_client if not unregistered else None,
-                    client_kind=client_kind if unregistered else (client_kind or 'existing'),
-                    client_name=client_name,
-                    client_email=client_email,
-                    client_phone=client_phone,
-                    client_document=client_document,
-                    client_departamento=client_departamento,
-                    client_city=client_city,
-                    notes=quote_notes,
-                    total=Decimal('0.00'),
-                    quotation_status='generada',
-                    order_status='sin_respuesta',
-                )
-
-                running_total = Decimal('0.00')
-                has_inventory_lines = False
-
-                # Cobro = precio del paquete (los elementos del combo van incluidos a $0)
-                package_line = QuotationItem(
-                    quotation=quotation,
-                    product=None,
-                    custom_name=f'Combo: {combo.name}',
-                    quantity=1,
-                    unit_price=package_price,
-                    list_unit_price=package_price,
-                )
-                package_line.save()
-                running_total += package_line.subtotal
-
-                for line in combo_lines:
-                    product = line['product']
-                    custom_name = ''
-                    if not product:
-                        custom_name = line['custom_name'] or 'Extra'
-                    qi = QuotationItem(
-                        quotation=quotation,
-                        product=product,
-                        custom_name=custom_name,
-                        quantity=line['quantity'],
-                        unit_price=Decimal('0.00'),
-                        list_unit_price=Decimal('0.00'),
-                        rental_price=line.get('rental_price'),
-                    )
-                    qi.save()
-                    if product:
-                        has_inventory_lines = True
-
-                for ex in extras_data:
-                    product = ex['product']
-                    if ex['type'] == 'category' and not product and ex['category']:
-                        product = (
-                            Product.objects.filter(category=ex['category'], available=True)
-                            .order_by('-stock', 'name')
-                            .first()
-                        )
-                    custom_name = ''
-                    if not product:
-                        custom_name = ex['custom_name'] or (
-                            f'Categoría: {ex["category"].name}' if ex['category'] else 'Extra'
-                        )
-                    qi = QuotationItem(
-                        quotation=quotation,
-                        product=product,
-                        custom_name=custom_name,
-                        quantity=ex['quantity'],
-                        unit_price=ex['unit_price'],
-                        list_unit_price=ex['unit_price'],
-                    )
-                    qi.save()
-                    running_total += qi.subtotal
-                    if product:
-                        has_inventory_lines = True
-
-                quotation.total = running_total
-                quotation.save(update_fields=['total', 'updated_at'])
-
-                booking = ComboBooking.objects.create(
-                    combo=combo,
-                    quotation=quotation,
-                    created_by=request.user,
-                    existing_client=selected_client if not unregistered else None,
-                    client_kind=client_kind,
-                    client_name=client_name,
-                    client_email=client_email,
-                    client_phone=client_phone,
-                    client_document=client_document,
-                    client_departamento=client_departamento,
-                    client_city=client_city,
-                    event_date=event_date,
-                    event_time=event_time,
-                    location_text=location_text,
-                    maps_url=maps_url,
-                    latitude=latitude,
-                    longitude=longitude,
-                    package_price=package_price,
-                    notes=notes,
-                    status='agendado',
-                )
-                for ex in extras_data:
-                    ComboBookingExtra.objects.create(
-                        booking=booking,
-                        product=ex['product'],
-                        category=ex['category'],
-                        custom_name=ex['custom_name'],
-                        quantity=ex['quantity'],
-                        unit_price=ex['unit_price'],
-                        notes=ex['notes'],
-                        order=ex['order'],
-                    )
-
-                if quotation.has_rental_items or has_inventory_lines:
-                    RentalContractRequirements.objects.update_or_create(
-                        quotation=quotation,
-                        defaults={
-                            'location_text': location_text,
-                            'maps_url': maps_url,
-                            'latitude': latitude,
-                            'longitude': longitude,
-                            'company_nit': '',
-                            'company_legal_rep_name': '',
-                            'company_legal_rep_document': '',
-                            'conditions_signer_name': '',
-                            'conditions_signer_document': '',
-                            'codeudor_required': False,
-                            'damage_terms_acknowledged': False,
-                        },
-                    )
-
-            wa_ok = False
-            try:
-                wa_ok = bool(_notify_wa_combo_booking(booking, request=request, event='nuevo'))
-            except Exception:
-                logger.exception('Error notificando WA del agendamiento de combo')
-
-            if wa_ok:
-                messages.success(
-                    request,
-                    f'Combo «{combo.name}» agendado. Se generó COT-{quotation.id} y se envió a WhatsApp.',
-                )
-            else:
-                messages.success(
-                    request,
-                    f'Combo «{combo.name}» agendado. Se generó COT-{quotation.id}.',
-                )
-                messages.warning(
-                    request,
-                    'No se pudo notificar a WhatsApp. Revisa n8n / webhook en Configuración del sitio.',
-                )
-            return redirect(
-                reverse('store:quotation_detail', kwargs={'quotation_id': quotation.id}) + '?enviar_wa=1'
-            )
-        except ValidationError as e:
-            form_error = str(getattr(e, 'message', e))
-            messages.error(request, form_error)
-        except Exception:
-            logger.exception('Error agendando combo')
-            form_error = 'No se pudo agendar el combo. Revisa los datos e intenta de nuevo.'
-            messages.error(request, form_error)
-
-    portfolio_combo = get_event_portfolio_combo()
-    return render(request, 'store/inventory/combo_schedule.html', {
-        'combo': combo,
-        'is_event_portfolio': bool(portfolio_combo and portfolio_combo.id == combo.id),
-        'clients': clients,
-        'inventory_products': inventory_products,
-        'categories': categories,
-        'category_products': category_products,
-        'schedule_items': schedule_items,
-        'products_payload_json': json.dumps(products_payload, ensure_ascii=False),
-        'categories_payload_json': json.dumps(categories_payload, ensure_ascii=False),
-        'default_package_price': combo.selling_price,
-        'form_error': form_error,
-    })
+    """El formulario de agendar evento ya no se usa."""
+    return redirect('store:inventory_combo_detail', combo_id=combo_id)
 
 
 def quotation(request):
@@ -6492,6 +6304,7 @@ def quotation(request):
             selected_client = form.cleaned_data.get('existing_client')
             unregistered = bool(form.cleaned_data.get('unregistered_client'))
 
+            client_document = ''
             if selected_client and not unregistered:
                 client_name = selected_client.get_full_name() or selected_client.username
                 client_email = selected_client.email or ''
@@ -6503,6 +6316,7 @@ def quotation(request):
                     profile = getattr(selected_client, 'profile', None)
                     if profile:
                         client_phone = (profile.phone or '').strip()
+                        client_document = (getattr(profile, 'document_number', '') or '').strip()
                         if (profile.client_type or '') in ('natural', 'empresa'):
                             client_kind = profile.client_type
                         client_departamento = (profile.departamento or '').strip()
@@ -6514,11 +6328,18 @@ def quotation(request):
                                 client_city = client_city or (addr.city or '').strip()
                 except Exception:
                     pass
+                if client_kind == 'empresa' and not client_document:
+                    messages.error(
+                        request,
+                        'Este cliente es empresa y no tiene NIT en su ficha. Agrégalo en Clientes o cotiza como no registrado.',
+                    )
+                    valid_client = False
             else:
                 client_name = (form.cleaned_data.get('client_name') or '').strip()
                 client_email = (form.cleaned_data.get('client_email') or '').strip()
                 client_phone = (form.cleaned_data.get('client_phone') or '').strip()
                 client_kind = (form.cleaned_data.get('client_kind') or '').strip()
+                client_document = (form.cleaned_data.get('client_document') or '').strip()
                 client_departamento = (form.cleaned_data.get('client_departamento') or '').strip()
                 client_city = (form.cleaned_data.get('client_city') or '').strip()
                 if not client_kind:
@@ -6526,6 +6347,9 @@ def quotation(request):
                     valid_client = False
                 if not client_name:
                     messages.error(request, 'Para cliente no registrado debes llenar el nombre.')
+                    valid_client = False
+                if client_kind == 'empresa' and not client_document:
+                    messages.error(request, 'Para empresa el NIT es obligatorio.')
                     valid_client = False
                 if not client_email:
                     messages.error(request, 'Para cliente no registrado el correo es obligatorio.')
@@ -6567,6 +6391,7 @@ def quotation(request):
                 quotation_obj.client_name = client_name or ''
                 quotation_obj.client_email = client_email or ''
                 quotation_obj.client_phone = client_phone or ''
+                quotation_obj.client_document = client_document or ''
                 quotation_obj.client_departamento = client_departamento or ''
                 quotation_obj.client_city = client_city or ''
                 quotation_obj.notes = form.cleaned_data.get('notes', '') or ''
@@ -6589,6 +6414,7 @@ def quotation(request):
                     client_name=client_name or '',
                     client_email=client_email or '',
                     client_phone=client_phone or '',
+                    client_document=client_document or '',
                     client_departamento=client_departamento or '',
                     client_city=client_city or '',
                     notes=form.cleaned_data.get('notes', '') or '',
@@ -6757,6 +6583,7 @@ def quotation(request):
                 'unregistered_client': not has_existing,
                 'client_kind': editing_quote.client_kind if editing_quote.client_kind in ('natural', 'empresa') else 'natural',
                 'client_name': editing_quote.client_name or '',
+                'client_document': editing_quote.client_document or '',
                 'client_email': editing_quote.client_email or '',
                 'client_phone': editing_quote.client_phone or '',
                 'client_departamento': editing_quote.client_departamento or '',
@@ -7426,7 +7253,7 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
         return None, None, 'No hay un monto de pago para generar el comprobante MixLab.'
 
     document_number = f'RCP-{quote.id}-{receipt_suffix}'
-    company = (getattr(settings_obj, 'company_legal_name', None) or 'MIXLAB SAS').strip()
+    company = (getattr(settings_obj, 'company_legal_name', None) or 'MIXLAB').strip()
     nit = (getattr(settings_obj, 'company_nit', None) or '902031074-1').strip()
     city = (getattr(settings_obj, 'address_city', None) or 'Cartagena').strip()
     client_name = (quote.display_client_name or '—').strip()
@@ -8804,18 +8631,7 @@ def quotation_schedule(request, quotation_id):
             )
             booking.save()
 
-            # Sincronizar línea de fecha en notas de la cotización
-            date_txt = event_date.strftime('%d/%m/%Y')
-            if event_time:
-                date_txt = f'{date_txt} {event_time.strftime("%H:%M")}'
-            new_line = f'Fecha evento: {date_txt}'
-            notes_q = q.notes or ''
-            if re.search(r'^Fecha evento:.*$', notes_q, flags=re.MULTILINE):
-                notes_q = re.sub(r'^Fecha evento:.*$', new_line, notes_q, count=1, flags=re.MULTILINE)
-            else:
-                notes_q = (notes_q.rstrip() + '\n' + new_line).strip() if notes_q.strip() else new_line
-            q.notes = notes_q
-            q.save(update_fields=['notes', 'updated_at'])
+            _sync_quotation_event_date_note(q, event_date, event_time, location_text)
 
             messages.success(
                 request,
@@ -8885,6 +8701,96 @@ def _normalize_pdf_iva_mode(raw) -> str:
     return 'with_iva'
 
 
+def _quotation_event_location_payload(quote: Quotation) -> dict:
+    """Fecha y dirección del evento asociadas a la cotización (agenda, requisitos o notas)."""
+    event_date = None
+    event_time = None
+    location_text = ''
+    maps_url = ''
+
+    booking = None
+    try:
+        booking = quote.combo_booking
+    except Exception:
+        booking = None
+    if booking:
+        event_date = booking.event_date
+        event_time = booking.event_time
+        location_text = (booking.location_text or '').strip()
+        maps_url = (booking.maps_url or '').strip()
+
+    if not location_text:
+        try:
+            reqs = quote.rental_requirements
+        except Exception:
+            reqs = None
+        if reqs:
+            location_text = (reqs.location_text or '').strip() or location_text
+            maps_url = (reqs.maps_url or '').strip() or maps_url
+
+    notes = quote.notes or ''
+    if not event_date:
+        m = re.search(
+            r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?',
+            notes,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            try:
+                from datetime import datetime as _dt
+                event_date = _dt.strptime(m.group(1), '%d/%m/%Y').date()
+                if m.group(2):
+                    event_time = _dt.strptime(m.group(2), '%H:%M').time()
+            except ValueError:
+                pass
+
+    if not location_text:
+        loc_m = re.search(r'^Dirección evento:\s*(.+)$', notes, flags=re.MULTILINE | re.IGNORECASE)
+        if loc_m:
+            location_text = loc_m.group(1).strip()[:500]
+
+    if not location_text and notes.strip():
+        # Checkout guarda "dirección | Punto de referencia: … | Ubicación (mapa): …"
+        first = notes.split('|')[0].strip()
+        low = first.lower()
+        if first and not low.startswith('fecha evento') and not low.startswith('sabores granizado') and not low.startswith('dirección evento'):
+            location_text = first[:500]
+        map_m = re.search(r'Ubicación \(mapa\):\s*(\S+)', notes, flags=re.IGNORECASE)
+        if map_m and not maps_url:
+            maps_url = map_m.group(1).strip()
+
+    quote_city = (getattr(quote, 'display_client_city', None) or quote.client_city or '').strip()
+    quote_depto = (
+        getattr(quote, 'display_client_departamento', None) or quote.client_departamento or ''
+    ).strip()
+    event_city = ''
+    event_depto = ''
+    if booking:
+        event_city = (booking.client_city or '').strip()
+        event_depto = (booking.client_departamento or '').strip()
+
+    client_is_registered = bool(getattr(quote, 'existing_client_id', None))
+    if client_is_registered:
+        bill_city = quote_city
+        bill_departamento = quote_depto
+    else:
+        # Cliente no registrado: ciudad/depto del evento (agenda) o de la cotización
+        bill_city = event_city or quote_city
+        bill_departamento = event_depto or quote_depto
+
+    return {
+        'event_date': event_date,
+        'event_time': event_time,
+        'event_location': location_text,
+        'event_maps_url': maps_url,
+        'client_street_address': '',
+        'client_is_registered': client_is_registered,
+        'bill_city': bill_city,
+        'bill_departamento': bill_departamento,
+        'has_event': bool(event_date or location_text),
+    }
+
+
 def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_type: str = 'cotizacion') -> dict:
     """Shared context for quotation PDF HTML / xhtml2pdf."""
     quote.sync_client_snapshot_from_profile(save=True)
@@ -8896,6 +8802,7 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
         'line_images',
     ).all()
     expires_at = quote.created_at + timedelta(days=1)
+    event_info = _quotation_event_location_payload(quote)
 
     def split_iva(amount: Decimal):
         if amount is None:
@@ -8916,11 +8823,31 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
             it.original_unit_price = list_price
             diff = list_price - it.unit_price
             it.discount_unit = diff if diff > 0 else Decimal('0.00')
+            if list_price and list_price > 0 and diff > 0:
+                it.discount_percent = (diff / list_price * Decimal('100')).quantize(
+                    Decimal('0.01'), rounding=ROUND_HALF_UP
+                )
+            else:
+                it.discount_percent = Decimal('0.00')
         except Exception:
             it.original_unit_price = it.unit_price
             it.discount_unit = Decimal('0.00')
+            it.discount_percent = Decimal('0.00')
+        name = (getattr(it, 'display_name', None) or '').strip() or 'P'
+        it.thumb_initial = name[:1].upper()
         total_base += it.base_subtotal
         total_iva += it.iva_subtotal
+
+    notes_raw = (quote.notes or '').strip()
+    notes_lines = []
+    for line in notes_raw.splitlines():
+        low = line.strip().lower()
+        if not low:
+            continue
+        if low.startswith('fecha evento:') or low.startswith('dirección evento:') or low.startswith('direccion evento:'):
+            continue
+        notes_lines.append(line.strip())
+    notes_display = '\n'.join(notes_lines).strip()
 
     return {
         'quote': quote,
@@ -8930,12 +8857,15 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
         'total_iva': total_iva,
         'show_iva': show_iva,
         'iva_mode': 'with_iva' if show_iva else 'no_iva',
-        'payment_methods': PaymentMethod.objects.filter(is_active=True).order_by('sort_order', 'id'),
+        'payment_methods': [],
+        'site_settings': SiteSettings.load(),
         'for_pdf_engine': True,
         'doc_type': 'factura' if is_factura else 'cotizacion',
         'is_factura': is_factura,
         'is_paid': is_paid,
         'show_paid_watermark': is_paid or is_factura,
+        'notes_display': notes_display,
+        **event_info,
     }
 
 
@@ -9074,12 +9004,52 @@ def _pdf_link_callback(uri, rel):
     if isinstance(path, (list, tuple)):
         path = path[0]
     if os.path.isfile(path):
+        lower = str(path).lower()
+        if lower.endswith(('.ttf', '.otf', '.ttc', '.woff', '.woff2')):
+            return path
         return _pdf_shrink_image(path)
     return path
 
 
+def _xhtml2pdf_windows_font_patch():
+    """xhtml2pdf copia fuentes a NamedTemporaryFile; en Windows el handle
+    queda abierto y reportlab no puede reabrir la ruta (PermissionError)."""
+    from contextlib import contextmanager, nullcontext
+    import tempfile
+
+    if os.name != 'nt':
+        return nullcontext()
+
+    @contextmanager
+    def _patch():
+        orig = tempfile.NamedTemporaryFile
+        leftovers: list[str] = []
+
+        def _named(*args, **kwargs):
+            kwargs['delete'] = False
+            tmp = orig(*args, **kwargs)
+            try:
+                leftovers.append(tmp.name)
+            except Exception:
+                pass
+            return tmp
+
+        tempfile.NamedTemporaryFile = _named  # type: ignore[assignment]
+        try:
+            yield
+        finally:
+            tempfile.NamedTemporaryFile = orig  # type: ignore[assignment]
+            for name in leftovers:
+                try:
+                    os.remove(name)
+                except OSError:
+                    pass
+
+    return _patch()
+
+
 # Bump cuando cambie el diseño del HTML de cotización (invalida caché PDF).
-_QUOTATION_PDF_TEMPLATE_VERSION = 'v2'
+_QUOTATION_PDF_TEMPLATE_VERSION = 'v4-whop-inter-retencion-cliente'
 
 
 def _quotation_pdf_cache_path(quote: Quotation, iva_mode: str = 'with_iva', doc_type: str = 'cotizacion') -> str:
@@ -9127,12 +9097,13 @@ def _build_quotation_pdf_bytes(quote: Quotation, iva_mode: str = 'with_iva', doc
     template = get_template('store/quotation_pdf.html')
     html = template.render(_quotation_pdf_context(quote, iva_mode=mode, doc_type=kind))
     result = BytesIO()
-    pdf = pisa.pisaDocument(
-        BytesIO(html.encode('utf-8')),
-        result,
-        encoding='utf-8',
-        link_callback=_pdf_link_callback,
-    )
+    with _xhtml2pdf_windows_font_patch():
+        pdf = pisa.pisaDocument(
+            BytesIO(html.encode('utf-8')),
+            result,
+            encoding='utf-8',
+            link_callback=_pdf_link_callback,
+        )
     if pdf.err:
         return None, f'Error generando PDF: {pdf.err}'
     data = result.getvalue()
@@ -9271,7 +9242,10 @@ def _cuenta_cobro_is_freight(item) -> bool:
 
 
 def _cuenta_cobro_context(quote: Quotation) -> dict:
-    """Contexto para cuenta de cobro (Colombia) vinculada a una cotización."""
+    """Contexto para cuenta de cobro (Colombia) vinculada a una cotización.
+
+    MixLab opera como persona natural: esta cuenta de cobro NO desglosa ni cobra IVA.
+    """
     from .numero_letras import numero_a_letras_pesos
 
     quote.sync_client_snapshot_from_profile(save=True)
@@ -9281,12 +9255,8 @@ def _cuenta_cobro_context(quote: Quotation) -> dict:
     )
     issue_date = timezone.now()
 
-    def split_iva(amount: Decimal):
-        if amount is None:
-            amount = Decimal('0.00')
-        base = (amount / (Decimal('1.00') + IVA_RATE))
-        iva = amount - base
-        return base.quantize(Decimal('0.01')), iva.quantize(Decimal('0.01'))
+    # PN: valores van sin IVA (base = total de línea; IVA = 0)
+    charges_iva = False
 
     total_base = Decimal('0.00')
     total_iva = Decimal('0.00')
@@ -9297,10 +9267,19 @@ def _cuenta_cobro_context(quote: Quotation) -> dict:
 
     for it in items:
         it.operation_type = _cuenta_cobro_operation_type(it)
-        it.iva_rate_label = '19%'
-        it.base_subtotal, it.iva_subtotal = split_iva(it.subtotal)
-        total_base += it.base_subtotal
-        total_iva += it.iva_subtotal
+        amount = Decimal(str(it.subtotal or 0)).quantize(Decimal('0.01'))
+        if charges_iva:
+            base = (amount / (Decimal('1.00') + IVA_RATE)).quantize(Decimal('0.01'))
+            iva = (amount - base).quantize(Decimal('0.01'))
+            it.iva_rate_label = '19%'
+        else:
+            base = amount
+            iva = Decimal('0.00')
+            it.iva_rate_label = '0%'
+        it.base_subtotal = base
+        it.iva_subtotal = iva
+        total_base += base
+        total_iva += iva
 
         list_unit = it.list_unit_price if it.list_unit_price is not None else it.unit_price
         try:
@@ -9345,26 +9324,21 @@ def _cuenta_cobro_context(quote: Quotation) -> dict:
         charge_freight = freight_subtotal
         charge_other = other_costs_subtotal
 
-    # Retenciones de referencia — MIXLAB no es GC: reteIVA la practica el deudor si él es Gran Contribuyente
+    # Retenciones de referencia — sin reteIVA porque no se cobra IVA
     is_grand_contributor = bool(getattr(settings_obj, 'company_is_grand_contributor', False))
-    taxpayer_category_label = 'Gran Contribuyente' if is_grand_contributor else 'No Gran Contribuyente'
+    taxpayer_category_label = 'Gran Contribuyente' if is_grand_contributor else 'Persona natural — no responsable de IVA'
 
     retefuente_rate = Decimal('0.035')
-    reteiva_rate = Decimal('0.15')
+    reteiva_rate = Decimal('0.15') if charges_iva else Decimal('0')
     ica_per_mille = Decimal(str(getattr(settings_obj, 'cuenta_cobro_ica_per_mille', None) or '9.66'))
     retefuente = (charge_base * retefuente_rate).quantize(Decimal('0.01'))
-    reteiva = (charge_iva * reteiva_rate).quantize(Decimal('0.01'))
+    reteiva = (charge_iva * reteiva_rate).quantize(Decimal('0.01')) if charges_iva else Decimal('0.00')
     reteica = (charge_base * ica_per_mille / Decimal('1000')).quantize(Decimal('0.01'))
 
     withholdings_without_reteiva = retefuente + reteica
     total_withholdings = withholdings_without_reteiva + reteiva
 
-    if is_grand_contributor:
-        net_after_withholdings = (charge_amount - total_withholdings).quantize(Decimal('0.01'))
-    else:
-        # Caso habitual: acreedor NO es GC → neto de referencia sin reteIVA (esa la practica el deudor si es GC)
-        net_after_withholdings = (charge_amount - withholdings_without_reteiva).quantize(Decimal('0.01'))
-
+    net_after_withholdings = (charge_amount - withholdings_without_reteiva).quantize(Decimal('0.01'))
     net_if_debtor_is_gc = (charge_amount - total_withholdings).quantize(Decimal('0.01'))
     if net_after_withholdings < 0:
         net_after_withholdings = Decimal('0.00')
@@ -9391,6 +9365,9 @@ def _cuenta_cobro_context(quote: Quotation) -> dict:
         service_location = quote.display_client_address or ''
 
     client_vat_regime = 'Responsable de IVA' if quote.is_empresa_client else 'No responsable de IVA'
+    company_tax_regime = (getattr(settings_obj, 'company_tax_regime', '') or '').strip()
+    if not company_tax_regime or 'común' in company_tax_regime.lower() or 'comun' in company_tax_regime.lower():
+        company_tax_regime = 'Persona natural — no responsable de IVA'
 
     document_number = f'CC-{quote.id}-{issue_date.strftime("%Y%m%d")}'
     dian_resolution = (getattr(settings_obj, 'dian_invoice_resolution', '') or '').strip() or '—'
@@ -9402,7 +9379,8 @@ def _cuenta_cobro_context(quote: Quotation) -> dict:
         'issue_date': issue_date,
         'issue_date_text': _format_fecha_larga(issue_date.date()),
         'document_number': document_number,
-        'company_tax_regime': getattr(settings_obj, 'company_tax_regime', '') or 'Régimen común',
+        'company_tax_regime': company_tax_regime,
+        'charges_iva': charges_iva,
         'is_grand_contributor': is_grand_contributor,
         'taxpayer_category_label': taxpayer_category_label,
         'dian_resolution': dian_resolution,
@@ -9608,7 +9586,7 @@ def quotation_rental_requirements(request, quotation_id):
         req.tenant_name = q.client_name or ''
     if not req.representative_name:
         settings_obj = SiteSettings.load()
-        req.representative_name = settings_obj.company_rep_name or settings_obj.company_legal_name or 'MIXLAB SAS'
+        req.representative_name = settings_obj.company_rep_name or settings_obj.company_legal_name or 'MIXLAB'
 
     if request.method == 'POST':
         client_document = (request.POST.get('client_document') or '').strip()
@@ -10620,7 +10598,7 @@ def quotation_delivery_acta(request, quotation_id):
         acta.tenant_name = q.client_name or ''
     if not acta.representative_name:
         settings_obj = SiteSettings.load()
-        acta.representative_name = settings_obj.company_rep_name or settings_obj.company_legal_name or 'MIXLAB SAS'
+        acta.representative_name = settings_obj.company_rep_name or settings_obj.company_legal_name or 'MIXLAB'
     if not acta.delivered_at:
         acta.delivered_at = timezone.now()
 
@@ -12987,6 +12965,11 @@ def portfolio_manage(request):
     })
 
 
+def portfolio_event_flavors(request):
+    """Atajo público a la sección de sabores del portafolio de eventos."""
+    return redirect(reverse('store:portfolio_public') + '#sabores')
+
+
 def portfolio_public(request):
     """Landing pública de portafolio de eventos (sin PDF)."""
     settings_obj = SiteSettings.load()
@@ -13019,6 +13002,7 @@ def portfolio_public(request):
         '-event_date', '-created_at', 'id'
     )
     addons = PortfolioAddon.objects.filter(is_active=True)
+    event_flavors = _portfolio_event_flavor_payload()
 
     from django.templatetags.static import static as static_url
     hero_video_static = ''
@@ -13033,6 +13017,7 @@ def portfolio_public(request):
         'packages': packages,
         'gallery': gallery,
         'addons': addons,
+        'event_flavors': event_flavors,
         'share_url': share_url,
         'og_image_url': og_image_url,
         'wa_cta': wa_cta,

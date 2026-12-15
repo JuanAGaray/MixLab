@@ -1246,3 +1246,73 @@ body.pd-page-body .footer {
     margin: 0 auto !important;
   }
 }
+
+.pd-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.pd-variants-label {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pd-variant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pd-variant-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  min-height: 38px;
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.pd-variant-chip em {
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.pd-variant-chip.is-active {
+  background: #fff;
+  color: #0f172a;
+  border-color: #fff;
+}
+
+.pd-variant-chip.is-active em {
+  color: #64748b;
+}
+
+.pd-variant-desc {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pd-soldout {
+  margin: 0;
+  color: #fecaca;
+  font-weight: 700;
+  text-align: center;
+}

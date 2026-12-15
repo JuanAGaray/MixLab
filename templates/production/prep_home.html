@@ -1,0 +1,37 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">Operario</p>
+      <h1 class="ops-title">Preparaciones</h1>
+      <p class="ops-subtitle">Selecciona una fórmula activa e indica cuánto fabricar</p>
+    </div>
+    <div class="ops-head-actions"><a class="btn btn-outline-dark btn-sm" href="{% url 'production:order_list' %}">Ver órdenes</a></div>
+  </header>
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6 mb-3">Fórmulas activas</h2>
+        {% for f in formulas %}
+        <a class="d-flex justify-content-between align-items-center border rounded p-3 mb-2 text-decoration-none text-dark" href="{% url 'production:prep_wizard' f.pk %}">
+          <span><strong>{{ f.name }}</strong><br><span class="small text-muted">{{ f.code }} · base {{ f.base_qty }} {{ f.base_uom.code }}</span></span>
+          <i class="bi bi-chevron-right"></i>
+        </a>
+        {% empty %}<p class="ops-empty">No hay fórmulas activas. Publica una primero.</p>{% endfor %}
+      </div></div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6">En curso</h2>
+        {% for o in open_orders %}
+        <div class="border-bottom py-2">
+          <a href="{% url 'production:order_detail' o.pk %}">{{ o.order_number }}</a>
+          <div class="small text-muted">{{ o.formula_version.formula.name }} · {{ o.get_status_display }}</div>
+        </div>
+        {% empty %}<p class="text-muted small mb-0">Nada en curso.</p>{% endfor %}
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

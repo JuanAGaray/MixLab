@@ -10,7 +10,7 @@
 {% block body_class %}pd-page-body{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/product_detail.css' %}?v=30">
+<link rel="stylesheet" href="{% static 'css/product_detail.css' %}?v=31">
 {% if product.accent_color %}
 <style>
   body.pd-page-body {
@@ -99,7 +99,7 @@
           </button>
         </div>
 
-        {% if images.count > 1 or product.image and images.count >= 1 %}
+        {% if images|length > 1 or product.image and images|length >= 1 %}
         <div class="pd-thumbs">
           {% if product.image %}
           <button type="button" class="pd-thumb is-active" onclick="changeMainImage('{{ product.image.url }}', this)" data-image-url="{{ product.image.url }}">
@@ -160,41 +160,74 @@
 
       <div class="pd-buy-card">
         <div class="pd-price-block">
-          {% if product.promotional_price %}
+          {% if product.promotional_price and not variations %}
             <span class="pd-price-old">{{ product.price|pesos_colombianos }}</span>
-            <span class="pd-price">{{ product.promotional_price|pesos_colombianos }}</span>
+            <span class="pd-price" id="pd-price-current">{{ product.promotional_price|pesos_colombianos }}</span>
             {% if product.has_discount %}
             <span class="pd-badge">-{{ product.discount_percentage }}%</span>
             {% endif %}
           {% else %}
-            <span class="pd-price">{{ product.price|pesos_colombianos }}</span>
+            <span class="pd-price" id="pd-price-current">{% if variations %}{{ variations.0.final_price|pesos_colombianos }}{% else %}{{ product.price|pesos_colombianos }}{% endif %}</span>
           {% endif %}
-          {% if product.has_unit_price %}
+          {% if product.has_unit_price and not variations %}
           <p class="pd-unit">{{ product.unit_quantity_display }} · {{ product.price_per_unit|pesos_colombianos }}{{ product.unit_price_display_suffix }}</p>
           {% endif %}
         </div>
 
-        {% if product.stock > 0 %}
-        <div class="pd-buy-controls">
+        {% if variations %}
+        <div class="pd-variants">
+          <p class="pd-variants-label">{{ variations.0.get_variation_type_display }}</p>
+          <div class="pd-variant-chips" role="list">
+            {% for v in variations %}
+            <button type="button"
+                    class="pd-variant-chip{% if forloop.first %} is-active{% endif %}"
+                    role="listitem"
+                    data-id="{{ v.id }}"
+                    data-price="{{ v.final_price }}"
+                    data-price-display="{{ v.final_price|pesos_colombianos }}"
+                    data-stock="{{ v.stock }}"
+                    data-desc="{{ v.description|escape }}"
+                    data-value="{{ v.value|escape }}"
+                    {% if v.image %}data-image="{{ v.image.url }}"{% endif %}>
+              <span>{{ v.value }}</span>
+              {% if v.stock <= 0 %}<em>Agotado</em>{% endif %}
+            </button>
+            {% endfor %}
+          </div>
+          {% if variations.0.description %}
+          <p class="pd-variant-desc" id="pd-variant-desc">{{ variations.0.description }}</p>
+          {% else %}
+          <p class="pd-variant-desc" id="pd-variant-desc" hidden></p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if product.stock > 0 or variations %}
+        <div class="pd-buy-controls" id="pd-buy-controls">
           <div class="pd-qty">
-            <input type="number" id="quantity-input" value="1" min="1" max="{{ product.stock }}" aria-label="Cantidad" title="Cantidad">
+            <input type="number" id="quantity-input" value="1" min="1" max="{% if variations %}{{ variations.0.stock }}{% else %}{{ product.stock }}{% endif %}" aria-label="Cantidad" title="Cantidad">
           </div>
           <button type="button" class="pd-btn pd-btn-primary add-to-cart-btn"
+                  id="pd-add-btn"
                   data-product-id="{{ product.id }}"
                   data-product-name="{{ product.name }}"
-                  data-product-stock="{{ product.stock }}"
-                  data-product-cart-quantity="{{ cart_quantity }}">
+                  data-product-stock="{% if variations %}{{ variations.0.stock }}{% else %}{{ product.stock }}{% endif %}"
+                  data-product-cart-quantity="{{ cart_quantity }}"
+                  {% if variations %}data-variation-id="{{ variations.0.id }}"{% endif %}>
             <i class="bi bi-cart-plus"></i>
             <span>Agregar</span>
           </button>
         </div>
+        <p class="pd-soldout" id="pd-soldout"{% if variations %}{% if variations.0.stock > 0 %} hidden{% endif %}{% elif product.stock > 0 %} hidden{% endif %}>Agotado</p>
         {% else %}
         <p class="pd-soldout">Agotado</p>
         {% endif %}
       </div>
 
-      {% if product.stock > 0 and product.stock < 5 %}
-      <p class="pd-stock-warn">Quedan pocas unidades ({{ product.stock }})</p>
+      {% if product.stock > 0 and product.stock < 5 and not variations %}
+      <p class="pd-stock-warn" id="pd-stock-warn">Quedan pocas unidades ({{ product.stock }})</p>
+      {% elif variations %}
+      <p class="pd-stock-warn" id="pd-stock-warn"{% if variations.0.stock >= 5 or variations.0.stock <= 0 %} hidden{% endif %}>Quedan pocas unidades ({{ variations.0.stock }})</p>
       {% endif %}
 
       {% if cart_quantity > 0 %}
@@ -335,6 +368,53 @@ function toggleFavorite() {
   saveFavorites(favorites);
 }
 
+function applyProductVariation(chip) {
+  if (!chip) return;
+  const priceEl = document.getElementById('pd-price-current');
+  const descEl = document.getElementById('pd-variant-desc');
+  const qty = document.getElementById('quantity-input');
+  const addBtn = document.getElementById('pd-add-btn');
+  const controls = document.getElementById('pd-buy-controls');
+  const soldout = document.getElementById('pd-soldout');
+  const warn = document.getElementById('pd-stock-warn');
+  const stock = parseInt(chip.getAttribute('data-stock') || '0', 10);
+  const priceDisplay = chip.getAttribute('data-price-display') || '';
+  const desc = chip.getAttribute('data-desc') || '';
+  const imageUrl = chip.getAttribute('data-image') || '';
+  const value = chip.getAttribute('data-value') || '';
+  const varId = chip.getAttribute('data-id') || '';
+
+  document.querySelectorAll('.pd-variant-chip').forEach(function (el) {
+    el.classList.toggle('is-active', el === chip);
+  });
+  if (priceEl && priceDisplay) priceEl.textContent = priceDisplay;
+  if (descEl) {
+    descEl.textContent = desc;
+    descEl.hidden = !desc;
+  }
+  if (qty) {
+    qty.max = String(Math.max(stock, 0));
+    if (parseInt(qty.value, 10) > stock) qty.value = String(Math.max(stock, 1));
+  }
+  if (addBtn) {
+    addBtn.dataset.productStock = String(stock);
+    addBtn.dataset.variationId = varId;
+    if (value) addBtn.dataset.productName = (addBtn.dataset.productNameBase || addBtn.dataset.productName) + ' · ' + value;
+  }
+  const inStock = stock > 0;
+  if (controls) controls.hidden = !inStock;
+  if (soldout) soldout.hidden = inStock;
+  if (warn) {
+    if (inStock && stock < 5) {
+      warn.hidden = false;
+      warn.textContent = 'Quedan pocas unidades (' + stock + ')';
+    } else {
+      warn.hidden = true;
+    }
+  }
+  if (imageUrl) changeMainImage(imageUrl, null);
+}
+
 function changeMainImage(imageUrl, thumbEl) {
   const mainImage = document.getElementById('main-product-image');
   if (mainImage) {
@@ -353,6 +433,17 @@ document.addEventListener('DOMContentLoaded', function () {
   const icon = document.getElementById('favorite-icon');
   const btn = document.getElementById('favorite-btn');
   const mainImage = document.getElementById('main-product-image');
+  const addBtnInit = document.getElementById('pd-add-btn');
+  if (addBtnInit && !addBtnInit.dataset.productNameBase) {
+    addBtnInit.dataset.productNameBase = addBtnInit.dataset.productName || '';
+  }
+  document.querySelectorAll('.pd-variant-chip').forEach(function (chip) {
+    chip.addEventListener('click', function () { applyProductVariation(chip); });
+  });
+  const chips = Array.from(document.querySelectorAll('.pd-variant-chip'));
+  const inStockChip = chips.find(function (el) { return parseInt(el.getAttribute('data-stock') || '0', 10) > 0; });
+  const firstChip = inStockChip || chips[0];
+  if (firstChip) applyProductVariation(firstChip);
   // No pisar transition CSS (max-width/transform) con solo opacity
 
   const visual = document.querySelector('.pd-visual');

@@ -201,6 +201,8 @@
                                 <tr>
                                     <th>Tipo</th>
                                     <th>Valor</th>
+                                    <th>Descripción</th>
+                                    <th>Precio</th>
                                     <th>Stock</th>
                                 </tr>
                             </thead>
@@ -209,6 +211,8 @@
                                 <tr>
                                     <td>{{ v.get_variation_type_display }}</td>
                                     <td>{{ v.value }}</td>
+                                    <td class="small text-muted">{{ v.description|default:"—" }}</td>
+                                    <td>{{ v.final_price|pesos_colombianos }}</td>
                                     <td>{{ v.stock }}</td>
                                 </tr>
                                 {% endfor %}

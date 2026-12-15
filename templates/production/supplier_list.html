@@ -1,0 +1,16 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div><h1 class="ops-title">Proveedores</h1></div>
+    <div class="ops-head-actions"><a class="btn btn-dark btn-sm" href="{% url 'production:supplier_create' %}">Nuevo</a></div>
+  </header>
+  <div class="card ops-card"><div class="table-responsive">
+    <table class="table mb-0"><thead><tr><th>Nombre</th><th>NIT</th><th>Contacto</th><th>Activo</th></tr></thead>
+    <tbody>{% for s in suppliers %}
+      <tr><td>{{ s.name }}</td><td>{{ s.nit }}</td><td>{{ s.contact_email }} {{ s.contact_phone }}</td><td>{% if s.is_active %}Sí{% else %}No{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="text-muted text-center py-4">Sin proveedores</td></tr>{% endfor %}
+    </tbody></table>
+  </div></div>
+</div>
+{% endblock %}

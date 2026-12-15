@@ -402,11 +402,13 @@ class ProductVariationForm(forms.ModelForm):
     
     class Meta:
         model = ProductVariation
-        fields = ['variation_type', 'name', 'value', 'price_modifier', 'stock', 'available', 'sku', 'image']
+        fields = ['variation_type', 'name', 'value', 'description', 'price', 'price_modifier', 'stock', 'available', 'sku', 'image']
         widgets = {
             'variation_type': forms.Select(attrs={'class': 'form-select'}),
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'value': forms.TextInput(attrs={'class': 'form-control'}),
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Descripción de esta variante'}),
+            'price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'placeholder': 'Precio de esta variante'}),
             'price_modifier': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'stock': forms.NumberInput(attrs={'class': 'form-control'}),
             'available': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -417,6 +419,8 @@ class ProductVariationForm(forms.ModelForm):
             'variation_type': 'Tipo de Variación',
             'name': 'Nombre',
             'value': 'Valor',
+            'description': 'Descripción',
+            'price': 'Precio de venta',
             'price_modifier': 'Modificador de Precio',
             'stock': 'Stock',
             'available': 'Disponible',
@@ -518,6 +522,18 @@ class QuotationForm(forms.Form):
         required=False,
         label='Tipo de cliente',
         widget=forms.RadioSelect()
+    )
+    client_document = forms.CharField(
+        max_length=40,
+        label='NIT / Documento',
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'id': 'id_client_document',
+            'placeholder': 'NIT o cédula',
+            'autocomplete': 'off',
+        }),
+        help_text='Obligatorio para empresa (NIT).',
     )
     client_name = forms.CharField(
         max_length=200,
@@ -652,7 +668,7 @@ class SiteSettingsForm(forms.ModelForm):
             }),
             'address_city': forms.TextInput(attrs={'class': 'form-control'}),
             'address_country': forms.TextInput(attrs={'class': 'form-control'}),
-            'company_legal_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'MIXLAB SAS'}),
+            'company_legal_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'MIXLAB'}),
             'company_nit': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '902031074-1'}),
             'company_matricula': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '10006865'}),
             'company_address': forms.TextInput(attrs={
@@ -973,7 +989,7 @@ class CompanyNameForm(forms.Form):
         label='Nombre de la empresa (razón social)',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
-            'placeholder': 'MIXLAB SAS',
+            'placeholder': 'MIXLAB',
         }),
     )
 

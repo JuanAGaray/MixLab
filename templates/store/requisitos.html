@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% load static %}
 
 {% block title %}Requisitos y política de cumplimiento · MixLab{% endblock %}
@@ -31,7 +31,7 @@
   <div class="pf-footer-inner">
     <div>
       <img src="{% static 'img/IsoLogo.png' %}" alt="" height="22" class="me-2 opacity-75">
-      <span>{{ settings_obj.company_legal_name|default:"MIXLAB SAS" }} · NIT {{ settings_obj.company_nit|default:"—" }}</span>
+      <span>{{ settings_obj.company_legal_name|default:"MIXLAB" }} · NIT {{ settings_obj.company_nit|default:"—" }}</span>
     </div>
     <div class="pf-footer-links">
       <a href="{% url 'store:portfolio_public' %}">Portafolio</a>

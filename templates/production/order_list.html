@@ -1,0 +1,23 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head"><div><h1 class="ops-title">Órdenes de producción</h1></div></header>
+  <div class="card ops-card"><div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Número</th><th>Fórmula</th><th>Qty</th><th>Estado</th><th>Operario</th><th></th></tr></thead>
+      <tbody>
+      {% for o in orders %}
+        <tr>
+          <td>{{ o.order_number }}</td>
+          <td>{{ o.formula_version.formula.name }} v{{ o.formula_version.version }}</td>
+          <td>{{ o.planned_qty }}{% if o.actual_qty %} → {{ o.actual_qty }}{% endif %}</td>
+          <td>{{ o.get_status_display }}</td>
+          <td>{{ o.operator }}</td>
+          <td><a href="{% url 'production:order_detail' o.pk %}">Ver</a></td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Sin órdenes</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
+{% endblock %}

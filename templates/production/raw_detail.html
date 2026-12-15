@@ -1,0 +1,41 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head">
+    <div>
+      <p class="ops-eyebrow">{{ material.code }}</p>
+      <h1 class="ops-title">{{ material.name }}</h1>
+      <p class="ops-subtitle">{{ material.get_category_display }} · Stock {{ material.qty_on_hand }} {{ material.consume_uom.code }} · WAC ${{ material.avg_unit_cost|floatformat:2 }}</p>
+    </div>
+    <div class="ops-head-actions">
+      <a class="btn btn-outline-dark btn-sm" href="{% url 'production:material_edit' material.pk %}">Editar</a>
+    </div>
+  </header>
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6">Lotes</h2>
+        {% for lot in lots %}
+        <div class="d-flex justify-content-between border-bottom py-2 small">
+          <span>{{ lot.lot_code }}{% if lot.expires_at %} · vence {{ lot.expires_at }}{% endif %}</span>
+          <strong>{{ lot.qty_remaining }}</strong>
+        </div>
+        {% empty %}<p class="text-muted small mb-0">Sin lotes.</p>{% endfor %}
+      </div></div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card ops-card"><div class="card-body">
+        <h2 class="h6">Movimientos</h2>
+        <div class="table-responsive">
+          <table class="table table-sm"><thead><tr><th>Fecha</th><th>Tipo</th><th>Qty</th><th>Costo</th></tr></thead>
+          <tbody>
+          {% for mv in movements %}
+            <tr><td>{{ mv.created_at|date:"d/m/Y H:i" }}</td><td>{{ mv.get_movement_type_display }}</td><td>{{ mv.quantity }}</td><td>{{ mv.unit_cost }}</td></tr>
+          {% empty %}<tr><td colspan="4" class="text-muted">Sin movimientos</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

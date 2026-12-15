@@ -127,7 +127,7 @@
                                 {% for item in cart_items %}
                                 <tr>
                                     <td class="small">
-                                        <div class="fw-medium">{{ item.product.name }}</div>
+                                        <div class="fw-medium">{{ item.display_name|default:item.product.name }}</div>
                                     </td>
                                     <td class="text-center small">{{ item.quantity }}</td>
                                     <td class="text-end small">

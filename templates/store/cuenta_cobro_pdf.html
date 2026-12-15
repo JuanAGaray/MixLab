@@ -1,4 +1,4 @@
-{% load store_tags static %}
+﻿{% load store_tags static %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -362,8 +362,8 @@
     <tr>
       <td style="width:38%;">
         <img class="logo" src="{% static 'img/TotalLogo.png' %}" alt="MixLab" width="64">
-        <p class="brand-name">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</p>
-        <p class="brand-sub">NIT {{ settings.company_nit|default:"—" }} · {{ settings.address_city|default:"Cartagena" }}</p>
+        <p class="brand-name">MIXLAB</p>
+        <p class="brand-sub">{{ settings.company_legal_name|default:"—" }} · C.C. {{ settings.company_nit|default:"—" }} · {{ settings.address_city|default:"Barranquilla" }}</p>
       </td>
       <td style="width:62%;" class="doc-block">
         <p class="doc-kicker">Documento de cobro</p>
@@ -419,20 +419,21 @@
       <td>
         <div class="block-title">II. Acreedor (beneficiario)</div>
         <div class="party-box">
-          <p class="who">{{ settings.company_legal_name|default:"MIXLAB SAS" }}</p>
+          <p class="who">MIXLAB</p>
           <table class="kv">
-            <tr><td class="k">NIT</td><td class="v">{{ settings.company_nit|default:"—" }}{% if settings.company_matricula %} · Mat. {{ settings.company_matricula }}{% endif %}</td></tr>
+            <tr><td class="k">Titular</td><td class="v">{{ settings.company_legal_name|default:"—" }}</td></tr>
+            <tr><td class="k">C.C.</td><td class="v">{{ settings.company_nit|default:"—" }}</td></tr>
             <tr>
-              <td class="k">Dirección</td>
+              <td class="k">Ubicación</td>
               <td class="v">
-                {{ settings.company_address|default:"—" }}
-                · {{ settings.address_city|default:"Cartagena" }}{% if settings.company_department %}, {{ settings.company_department }}{% endif %}
+                {% if settings.company_department %}{{ settings.company_department }}{% endif %}{% if settings.company_department and settings.address_city %}, {% endif %}{{ settings.address_city|default:"Barranquilla" }}
+                {% if settings.company_address %}<br>{{ settings.company_address }}{% endif %}
               </td>
             </tr>
             <tr><td class="k">Contacto</td><td class="v">{{ settings.contact_phone|default:"—" }} · {{ settings.contact_email|default:"—" }}</td></tr>
             <tr>
-              <td class="k">Rep. legal</td>
-              <td class="v">{{ settings.company_rep_name|default:"—" }} · {{ taxpayer_category_label }}</td>
+              <td class="k">Régimen</td>
+              <td class="v">{{ taxpayer_category_label }}</td>
             </tr>
           </table>
         </div>
@@ -490,14 +491,18 @@
       <td style="width:3%;"></td>
       <td style="width:49%;">
         <table class="totals">
-          <tr class="sub"><td class="lbl">Subtotal gravado (base)</td><td class="val">{{ charge_base|pesos_colombianos }}</td></tr>
+          <tr class="sub"><td class="lbl">{% if charges_iva %}Subtotal gravado (base){% else %}Subtotal (sin IVA){% endif %}</td><td class="val">{{ charge_base|pesos_colombianos }}</td></tr>
           {% if freight_subtotal and freight_subtotal > 0 %}
           <tr><td class="lbl">Flete / transporte</td><td class="val">{{ freight_subtotal|pesos_colombianos }}</td></tr>
           {% endif %}
           {% if other_costs_subtotal and other_costs_subtotal > 0 %}
           <tr><td class="lbl">Otros costos / servicios</td><td class="val">{{ other_costs_subtotal|pesos_colombianos }}</td></tr>
           {% endif %}
+          {% if charges_iva %}
           <tr><td class="lbl">IVA total (19%)</td><td class="val">{{ charge_iva|pesos_colombianos }}</td></tr>
+          {% else %}
+          <tr><td class="lbl">IVA</td><td class="val">No cobrado (persona natural)</td></tr>
+          {% endif %}
           <tr><td class="lbl">Total bruto</td><td class="val">{{ gross_total|pesos_colombianos }}</td></tr>
           {% if charge_discount and charge_discount > 0 %}
           <tr><td class="lbl">(-) Descuentos</td><td class="val">-{{ charge_discount|pesos_colombianos }}</td></tr>
@@ -516,77 +521,11 @@
 
 <!-- ===================== PÁGINA 2 ===================== -->
 <div class="page page-break">
-  <div class="block-title">IV. Retenciones aplicables (referencia — practica el deudor si es agente retenedor)</div>
-  {% if not is_grand_contributor %}
-  <p class="info-banner">
-    <strong>{{ settings.company_legal_name|default:"MIXLAB SAS" }} declara NO ser Gran Contribuyente.</strong>
-    Retenciones e ICA según concepto y régimen del deudor.
-    La <strong>reteIVA (15%)</strong> solo la practica el deudor si es <strong>Gran Contribuyente</strong>
-    y el acreedor no lo es (Art. 437-1 E.T.).
-  </p>
-  {% endif %}
-  <div class="ret-box">
-    <h4>Cálculo sugerido — Art. 383 y ss. / Art. 437-1 E.T.</h4>
-    <table>
-      <thead>
-        <tr>
-          <th>Concepto de retención</th>
-          <th style="width:12%;">Tarifa</th>
-          <th style="width:18%;" class="r">Base</th>
-          <th style="width:18%;" class="r">Valor</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Retención en la fuente (servicios / honorarios)</td>
-          <td>{{ retefuente_rate_pct }}%</td>
-          <td class="r">{{ charge_base|pesos_colombianos }}</td>
-          <td class="r">{{ retefuente|pesos_colombianos }}</td>
-        </tr>
-        <tr>
-          <td>Retención de IVA — régimen común
-            {% if not is_grand_contributor %}<br><span style="font-size:6.5px;color:#92400e;">Solo si el deudor es Gran Contribuyente</span>{% endif %}
-          </td>
-          <td>{{ reteiva_rate_pct }}%</td>
-          <td class="r">{{ charge_iva|pesos_colombianos }}</td>
-          <td class="r">{{ reteiva|pesos_colombianos }}</td>
-        </tr>
-        <tr>
-          <td>Retención de ICA (tarifa municipal de referencia)</td>
-          <td>{{ ica_per_mille }} ‰</td>
-          <td class="r">{{ charge_base|pesos_colombianos }}</td>
-          <td class="r">{{ reteica|pesos_colombianos }}</td>
-        </tr>
-        <tr>
-          <td><strong>Total retenciones (sin reteIVA)</strong></td>
-          <td></td>
-          <td></td>
-          <td class="r"><strong>{{ withholdings_without_reteiva|pesos_colombianos }}</strong></td>
-        </tr>
-        <tr>
-          <td colspan="3"><strong>NETO A CONSIGNAR (referencia habitual — sin reteIVA)</strong></td>
-          <td class="r"><strong>{{ net_after_withholdings|pesos_colombianos }}</strong></td>
-        </tr>
-        {% if not is_grand_contributor %}
-        <tr>
-          <td colspan="3">Neto si el deudor es Gran Contribuyente (incluye reteIVA {{ reteiva|pesos_colombianos }})</td>
-          <td class="r">{{ net_if_debtor_is_gc|pesos_colombianos }}</td>
-        </tr>
-        {% endif %}
-      </tbody>
-    </table>
-    <p class="ret-note">
-      Si el cliente es agente retenedor o Gran Contribuyente, debe practicar las retenciones, consignar el neto
-      y expedir certificado. MIXLAB SAS {% if is_grand_contributor %}es{% else %}<strong>no es</strong>{% endif %}
-      Gran Contribuyente.
-    </p>
-  </div>
-
-  <div class="block-title">V. Forma y plazo de pago</div>
+  <div class="block-title">IV. Forma y plazo de pago</div>
   <div class="pay-box">
     <p><strong>Plazo:</strong> {{ payment_term_label }}
       · <strong>Fecha máxima:</strong> {{ payment_due_date_text }}
-      · <strong>Valor (sin retenciones):</strong> {{ charge_amount|pesos_colombianos }}</p>
+      · <strong>Valor a pagar:</strong> {{ charge_amount|pesos_colombianos }}</p>
     {% if payment_methods %}
     <p style="margin-top:4px;"><strong>Consignar a:</strong></p>
     {% for pm in payment_methods %}
@@ -611,9 +550,9 @@
       </td>
       <td>
         <div class="accept-col" style="display:block;width:100%;padding:0 6px;">
-          <div class="sign-line">{{ settings.company_rep_name|default:"Representante legal" }}</div>
-          <div>{{ settings.company_legal_name|default:"MIXLAB SAS" }}</div>
-          <div>NIT {{ settings.company_nit|default:"—" }}</div>
+          <div class="sign-line">{{ settings.company_rep_name|default:settings.company_legal_name|default:"Titular" }}</div>
+          <div>MIXLAB</div>
+          <div>C.C. {{ settings.company_nit|default:"—" }}</div>
           <div class="stamp-box">Sello / firma</div>
         </div>
       </td>
@@ -622,22 +561,25 @@
 
   <hr class="section-hr">
 
-  <div class="block-title">VI. Declaración y normatividad</div>
+  <div class="block-title">V. Declaración y normatividad</div>
+  <p class="info-banner">
+    <strong>Retenciones e impuestos:</strong> toda retención en la fuente, reteIVA, ICA u otro impuesto, tasa o contribución
+    que deba practicarse o asumirse por la operación será un <strong>cargo adicional a cargo de la empresa / deudor</strong>.
+    El valor indicado en esta cuenta de cobro (<strong>{{ charge_amount|pesos_colombianos }}</strong>) corresponde al
+    <strong>monto neto a consignar a MIXLAB</strong>, sin descuentos por retenciones.
+  </p>
   <p class="legal">
     <strong>Declaración.</strong> El presente documento constituye cuenta de cobro en los términos del artículo 617 del Estatuto Tributario
-    y demás normas concordantes. El deudor, cuando actúe como agente retenedor conforme a los artículos 383 a 404 del Estatuto Tributario
-    y la normativa reglamentaria de la DIAN, deberá practicar las retenciones en la fuente, de IVA y de ICA que correspondan y expedir
-    el certificado respectivo.
+    y demás normas concordantes.
   </p>
   <p class="legal">
-    <strong>Facturación electrónica.</strong> {{ settings.company_legal_name|default:"MIXLAB SAS" }} es persona jurídica
-    {% if is_grand_contributor %}y Gran Contribuyente{% else %}<strong>no Gran Contribuyente</strong>{% endif %},
-    obligada a facturar electrónicamente cuando la operación lo exija. Esta cuenta de cobro es
-    <strong>solicitud formal de pago</strong> y <strong>no reemplaza la factura electrónica</strong>.
-    Tras acreditar el pago se emitirá la factura conforme a la Resolución DIAN No. {{ dian_resolution }}.
+    <strong>Régimen.</strong> MIXLAB opera a través de <strong>{{ settings.company_legal_name|default:"persona natural" }}</strong>
+    {% if not charges_iva %}y <strong>esta cuenta de cobro no incluye IVA</strong>{% endif %}.
+    Este documento es <strong>solicitud formal de pago</strong>
+    {% if charges_iva %}y <strong>no reemplaza la factura electrónica</strong>. Tras acreditar el pago se emitirá la factura conforme a la Resolución DIAN No. {{ dian_resolution }}.{% else %}informativa; no constituye factura electrónica ni cobro de IVA.{% endif %}
   </p>
 
-  <div class="block-title">VII. Observaciones</div>
+  <div class="block-title">VI. Observaciones</div>
   <div class="obs-box">
     <p><strong>Servicio:</strong> {{ service_days }} día(s)
       · <strong>Lugar:</strong> {{ service_location }}
@@ -647,7 +589,7 @@
   <div class="footer-closing">
     Solicitud de pago formal · Factura electrónica según Resolución DIAN No. {{ dian_resolution }}
     <br>
-    {{ settings.company_legal_name|default:"MIXLAB SAS" }} · NIT {{ settings.company_nit|default:"—" }}
+    MIXLAB · {{ settings.company_legal_name|default:"" }} · C.C. {{ settings.company_nit|default:"—" }}
     · {{ issue_date|date:"d/m/Y H:i" }}
   </div>
 

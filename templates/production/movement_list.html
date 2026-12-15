@@ -1,0 +1,23 @@
+{% extends 'store/operations_base.html' %}
+{% block operations_content %}
+<div class="container py-3">
+  <header class="ops-page-head"><div><h1 class="ops-title">Kardex de insumos</h1></div></header>
+  <div class="card ops-card"><div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Fecha</th><th>Insumo</th><th>Tipo</th><th>Cantidad</th><th>Costo u.</th><th>Usuario</th></tr></thead>
+      <tbody>
+      {% for mv in movements %}
+        <tr>
+          <td>{{ mv.created_at|date:"d/m/Y H:i" }}</td>
+          <td>{{ mv.material.code }}</td>
+          <td>{{ mv.get_movement_type_display }}</td>
+          <td>{{ mv.quantity }} {{ mv.uom.code }}</td>
+          <td>{{ mv.unit_cost }}</td>
+          <td>{{ mv.created_by }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Sin movimientos</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
+{% endblock %}

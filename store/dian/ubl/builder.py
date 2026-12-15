@@ -216,9 +216,9 @@ def build_ubl_invoice_xml(
     # Emisor
     supplier_party = _sub(root, f'{cac}AccountingSupplierParty')
     supplier = _sub(supplier_party, f'{cac}Party')
-    _add_party_tax_scheme(supplier, site_settings.company_legal_name or 'MIXLAB SAS', supplier_nit, supplier_dv, DOC_TYPE_NIT)
+    _add_party_tax_scheme(supplier, site_settings.company_legal_name or 'MIXLAB', supplier_nit, supplier_dv, DOC_TYPE_NIT)
     _add_physical_location(supplier, site_settings.company_address or '', DEFAULT_MUNICIPALITY_CODE, site_settings.company_department or 'Bolívar')
-    _add_party_legal_entity(supplier, site_settings.company_legal_name or 'MIXLAB SAS', supplier_nit, supplier_dv, DOC_TYPE_NIT)
+    _add_party_legal_entity(supplier, site_settings.company_legal_name or 'MIXLAB', supplier_nit, supplier_dv, DOC_TYPE_NIT)
 
     # Adquiriente
     customer_party = _sub(root, f'{cac}AccountingCustomerParty')

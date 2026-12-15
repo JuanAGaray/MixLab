@@ -451,8 +451,13 @@
                                   </div>
                                 </div>
                                 <div class="col-md-6">
-                                    <label for="{{ form.client_name.id_for_label }}" class="form-label">{{ form.client_name.label }} *</label>
+                                    <label for="{{ form.client_name.id_for_label }}" class="form-label" id="label-client-name">{{ form.client_name.label }} *</label>
                                     {{ form.client_name }}
+                                </div>
+                                <div class="col-md-6" id="client-document-wrap">
+                                    <label for="{{ form.client_document.id_for_label }}" class="form-label" id="label-client-document">NIT *</label>
+                                    {{ form.client_document }}
+                                    <div class="form-text" id="hint-client-document">Obligatorio si cotizas como empresa.</div>
                                 </div>
                                 <div class="col-md-6">
                                     <label for="{{ form.client_email.id_for_label }}" class="form-label">{{ form.client_email.label }} *</label>
@@ -1148,6 +1153,21 @@ document.addEventListener('DOMContentLoaded', function() {
   const unregisteredWrap = document.getElementById('unregistered-client-wrap');
   const existingSelect = document.getElementById('{{ form.existing_client.id_for_label }}');
   const unregisteredCheckbox = document.getElementById('{{ form.unregistered_client.id_for_label }}');
+  const docLabel = document.getElementById('label-client-document');
+  const nameLabel = document.getElementById('label-client-name');
+  const docInput = document.getElementById('id_client_document');
+  const docHint = document.getElementById('hint-client-document');
+  function syncClientKindLabels() {
+    const kind = (document.querySelector('input[name="client_kind"]:checked') || {}).value || 'natural';
+    if (docLabel) docLabel.textContent = kind === 'empresa' ? 'NIT *' : 'Cédula / documento';
+    if (nameLabel) nameLabel.textContent = kind === 'empresa' ? 'Razón social / nombre *' : 'Nombre del Cliente *';
+    if (docInput) docInput.placeholder = kind === 'empresa' ? 'NIT (ej. 900123456-1)' : 'Cédula (opcional)';
+    if (docHint) docHint.textContent = kind === 'empresa' ? 'Obligatorio para empresa.' : 'Opcional para persona natural.';
+  }
+  document.querySelectorAll('input[name="client_kind"]').forEach(function (el) {
+    el.addEventListener('change', syncClientKindLabels);
+  });
+  syncClientKindLabels();
 
   function syncClientMode() {
     const mode = unregisteredRadio && unregisteredRadio.checked ? 'unregistered' : 'existing';

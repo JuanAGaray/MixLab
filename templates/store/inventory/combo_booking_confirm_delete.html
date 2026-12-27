@@ -24,7 +24,7 @@
       {% endif %}
       <div class="small text-muted mt-2">Fecha</div>
       <div class="fw-semibold">
-        {{ booking.event_date|date:"d/m/Y" }}
+        {{ booking.event_date_label }}
         {% if booking.event_time %} · {{ booking.event_time|time:"H:i" }}{% endif %}
       </div>
       {% if quote %}

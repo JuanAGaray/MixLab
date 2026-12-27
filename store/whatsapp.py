@@ -65,7 +65,7 @@ def format_wa_money(amount) -> str:
     return f'{sign}${pesos},{cents} COP'
 
 
-def format_wa_event_date(event_date, event_time=None) -> str:
+def format_wa_event_date(event_date, event_time=None, event_end_date=None) -> str:
     """Fecha legible para el mensaje (ej: 25/12/2026 a las 16:00)."""
     if not event_date:
         return ''
@@ -73,6 +73,11 @@ def format_wa_event_date(event_date, event_time=None) -> str:
         date_txt = event_date.strftime('%d/%m/%Y')
     except Exception:
         date_txt = str(event_date)
+    if event_end_date and event_date and event_end_date > event_date:
+        try:
+            date_txt = f"{date_txt} al {event_end_date.strftime('%d/%m/%Y')}"
+        except Exception:
+            pass
     if event_time:
         try:
             date_txt = f"{date_txt} a las {event_time.strftime('%H:%M')}"
@@ -89,6 +94,7 @@ def build_quotation_share_message(
     event_date=None,
     event_time=None,
     has_booking: bool = False,
+    event_end_date=None,
 ) -> str:
     """
     Elige plantilla según exista reserva/agenda real (fecha de evento en booking).
@@ -100,7 +106,7 @@ def build_quotation_share_message(
     numero = f'COT-{quotation_id}'
     valor = format_wa_money(total)
     if has_booking and event_date:
-        fecha = format_wa_event_date(event_date, event_time)
+        fecha = format_wa_event_date(event_date, event_time, event_end_date)
         return WA_QUOTE_WITH_BOOKING.format(
             nombre=first,
             numero_cotizacion=numero,

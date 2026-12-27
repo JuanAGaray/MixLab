@@ -23,15 +23,20 @@
     </div>
     {% for b in day.bookings %}
     <button type="button"
-            class="combo-event-chip{% if day.date < today %} is-past{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}"
+            class="combo-event-chip{% if day.date < today %} is-past{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}{% if b.has_balance %} has-balance{% else %} is-paid{% endif %}"
             data-booking-id="{{ b.id }}"
-            style="background:{{ b.dept_color|default:'#64748b' }};"
-            title="{% if b.needs_confirm %}Por confirmar, sin abono · {% endif %}{{ b.dept_name|default:'Sin departamento' }} · {{ b.display_client_name|default:b.client_name }} · {% if b.location_text %}{{ b.location_text }}{% else %}Sin lugar{% endif %}">
+            data-agenda-day="{{ day.date|date:'Y-m-d' }}"
+            style="--dept-color:{{ b.dept_color|default:'#64748b' }};"
+            title="{% if b.has_balance %}Saldo pendiente · {% else %}Pagado · {% endif %}{% if b.needs_confirm %}Por confirmar, sin abono · {% endif %}{{ b.dept_name|default:'Sin departamento' }} · {{ b.display_client_name|default:b.client_name }} · {% if b.location_text %}{{ b.location_text }}{% else %}Sin lugar{% endif %}">
+      <span class="chip-dept-bar" aria-hidden="true" title="{{ b.dept_name|default:'Sin departamento' }}"></span>
       {% if b.needs_confirm %}
       <span class="chip-warn" aria-hidden="true"><i class="bi bi-exclamation-triangle-fill"></i></span>
       {% endif %}
+      {% if b.span_label %}
+      <span class="chip-span">{{ b.span_label }}</span>
+      {% endif %}
       <span class="chip-time">
-        {% if b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}Sin hora{% endif %}
+        {% if b.span_continues %}Continúa{% elif b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}Sin hora{% endif %}
       </span>
       <span class="chip-place">
         {% if b.location_text %}{{ b.location_text|truncatechars:28 }}{% else %}Sin lugar{% endif %}

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Videos</title>
+  <style>
+    body { margin: 0; font-family: Georgia, serif; background: #f6f3ee; color: #1d1a16; }
+    main { max-width: 920px; margin: 0 auto; padding: 28px 18px 60px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    .muted { color: #6d655c; margin: 0 0 22px; }
+    article { background: #fff; border: 1px solid #e4ddd3; border-radius: 12px; padding: 16px 16px 8px; margin-bottom: 16px; }
+    h2 { font-size: 20px; margin: 0 0 8px; }
+    .meta { color: #6d655c; font-size: 14px; margin-bottom: 10px; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; }
+    select { font: inherit; padding: 4px 8px; }
+    pre { white-space: pre-wrap; background: #faf7f2; padding: 10px; border-radius: 8px; font-size: 13px; }
+    .scene { border-top: 1px solid #eee6db; padding: 12px 0; }
+    .scene-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+    button { font: inherit; cursor: pointer; border: 1px solid #1d1a16; background: #1d1a16; color: #fff; border-radius: 8px; padding: 6px 10px; }
+    .ok { color: #1f7a3a; font-size: 13px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Videos</h1>
+    <p class="muted">Vista privada. Copia el prompt visual y marca el estado o las escenas hechas.</p>
+    {% csrf_token %}
+    {% if not videos %}
+      <p>Todavía no hay videos guardados.</p>
+    {% endif %}
+    {% for video in videos %}
+      <article>
+        <h2>{{ video.titulo|default:video.tema|default:"Sin título" }}</h2>
+        <div class="meta">{{ video.fecha }} · {{ video.canal }} · {{ video.id_solicitud }}</div>
+        <label for="estado-{{ video.id }}">Estado</label>
+        <select id="estado-{{ video.id }}" data-video-id="{{ video.id }}">
+          {% for state in states %}
+            <option value="{{ state }}" {% if video.estado == state %}selected{% endif %}>{{ state }}</option>
+          {% endfor %}
+        </select>
+        <p class="ok" data-status-for="video-{{ video.id }}"></p>
+        {% if video.tema %}<p><strong>Tema:</strong> {{ video.tema }}</p>{% endif %}
+        {% if video.guion_completo %}<pre>{{ video.guion_completo }}</pre>{% endif %}
+        {% for scene in video.escenas %}
+          <div class="scene">
+            <div class="scene-head">
+              <strong>Escena {{ scene.n }}</strong>
+              <label>
+                <input type="checkbox" data-scene-id="{{ scene.id }}" {% if scene.hecho %}checked{% endif %}>
+                Hecho
+              </label>
+            </div>
+            {% if scene.voz %}<p>{{ scene.voz }}</p>{% endif %}
+            {% if scene.prompt_visual %}
+              <pre id="prompt-{{ scene.id }}">{{ scene.prompt_visual }}</pre>
+              <button type="button" data-copy="prompt-{{ scene.id }}">Copiar prompt visual</button>
+              <p class="ok" data-status-for="scene-{{ scene.id }}"></p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </article>
+    {% endfor %}
+  </main>
+  <script>
+    function csrfToken() {
+      var input = document.querySelector("[name=csrfmiddlewaretoken]");
+      return input ? input.value : "";
+    }
+    function setStatus(key, text) {
+      var node = document.querySelector('[data-status-for="' + key + '"]');
+      if (node) node.textContent = text;
+    }
+    document.querySelectorAll("select[data-video-id]").forEach(function (select) {
+      select.addEventListener("change", function () {
+        var body = new URLSearchParams();
+        body.append("csrfmiddlewaretoken", csrfToken());
+        body.append("id", select.dataset.videoId);
+        body.append("estado", select.value);
+        fetch("{% url 'store:youtube_video_estado' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": csrfToken() },
+          body: body
+        }).then(function (response) { return response.json(); }).then(function (data) {
+          setStatus("video-" + select.dataset.videoId, data.ok ? "Estado guardado" : (data.error || "No se pudo guardar"));
+        }).catch(function () {
+          setStatus("video-" + select.dataset.videoId, "No se pudo guardar");
+        });
+      });
+    });
+    document.querySelectorAll("input[data-scene-id]").forEach(function (box) {
+      box.addEventListener("change", function () {
+        var body = new URLSearchParams();
+        body.append("csrfmiddlewaretoken", csrfToken());
+        body.append("id", box.dataset.sceneId);
+        body.append("hecho", box.checked ? "true" : "false");
+        fetch("{% url 'store:youtube_escena_hecho' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": csrfToken() },
+          body: body
+        }).then(function (response) { return response.json(); }).then(function (data) {
+          setStatus("scene-" + box.dataset.sceneId, data.ok ? "Escena actualizada" : (data.error || "No se pudo guardar"));
+        }).catch(function () {
+          setStatus("scene-" + box.dataset.sceneId, "No se pudo guardar");
+        });
+      });
+    });
+    document.querySelectorAll("button[data-copy]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var node = document.getElementById(button.dataset.copy);
+        var text = node ? node.textContent : "";
+        navigator.clipboard.writeText(text).then(function () {
+          button.textContent = "Copiado";
+        }).catch(function () {
+          button.textContent = "No se pudo copiar";
+        });
+      });
+    });
+  </script>
+</body>
+</html>

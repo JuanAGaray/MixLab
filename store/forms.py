@@ -623,6 +623,8 @@ class SiteSettingsForm(forms.ModelForm):
             'contact_email',
             'contact_phone',
             'whatsapp_number',
+            'transporter_name',
+            'transporter_whatsapp',
             'wa_n8n_enabled',
             'wa_n8n_webhook_url',
             'wa_n8n_api_key',
@@ -652,6 +654,8 @@ class SiteSettingsForm(forms.ModelForm):
             'contact_email': forms.EmailInput(attrs={'class': 'form-control'}),
             'contact_phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '3128104046'}),
             'whatsapp_number': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '573128104046 o @usuario'}),
+            'transporter_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre del transportista'}),
+            'transporter_whatsapp': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '573001112233 o @usuario'}),
             'wa_n8n_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'wa_n8n_webhook_url': forms.URLInput(attrs={
                 'class': 'form-control',
@@ -694,6 +698,8 @@ class SiteSettingsForm(forms.ModelForm):
             'contact_email': 'Correo de contacto',
             'contact_phone': 'Teléfono (como se muestra en el sitio)',
             'whatsapp_number': 'Número de WhatsApp (botón del sitio)',
+            'transporter_name': 'Nombre del transportista',
+            'transporter_whatsapp': 'WhatsApp del transportista',
             'wa_n8n_enabled': 'Activar notificaciones WhatsApp (n8n)',
             'wa_n8n_webhook_url': 'Webhook n8n',
             'wa_n8n_api_key': 'Clave API (x-api-key)',
@@ -721,6 +727,7 @@ class SiteSettingsForm(forms.ModelForm):
         }
         help_texts = {
             'whatsapp_number': 'Celular (573045379501) o usuario de WhatsApp (@usuario)',
+            'transporter_whatsapp': 'Celular (573001112233) o usuario de WhatsApp (@usuario). Se usa para enviar la ruta del día.',
             'wa_n8n_phone': 'Este valor se envía como body.phone al webhook n8n.',
             'wa_n8n_webhook_url': 'Usa la URL de producción (/webhook/...), no /webhook-test/.',
             'wa_n8n_api_key': 'n8n la exige en el encabezado x-api-key. Si la dejas vacía, la solicitud sale sin clave.',

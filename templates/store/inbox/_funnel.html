@@ -1,0 +1,35 @@
+{% if selected %}
+<div class="ib-kicker">Estado de embudo comercial</div>
+{% if selected.workflow_steps %}
+<div class="ib-flow ib-flow-pane" aria-label="{{ selected.workflow_name }}">
+  <div class="ib-flow-name">{{ selected.workflow_name }}</div>
+  {% if selected.opportunity.status != 'open' and selected.status_label %}
+  <span class="ib-flow-status">{{ selected.status_label }}</span>
+  {% endif %}
+  <ol class="ib-flow-steps">
+    {% for step in selected.workflow_steps %}
+    <li class="ib-step is-{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}>
+      <span class="ib-step-dot" aria-hidden="true"></span>
+      <span class="ib-step-label">{{ step.label }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+<div class="ib-facts">
+  <div class="ib-fact"><span>Workflow</span>{{ selected.workflow_name }}</div>
+  <div class="ib-fact"><span>Etapa</span>{{ selected.stage_label }}</div>
+  <div class="ib-fact"><span>Estado</span>{{ selected.status_label|default:"—" }}</div>
+  <div class="ib-fact"><span>Primer contacto</span>{{ selected.opp_first|default:"—" }}</div>
+  <div class="ib-fact"><span>Último mensaje</span>{{ selected.opp_last|default:"—" }}</div>
+</div>
+{% else %}
+<p class="ib-help">Aún no hay workflow. Puedes asignar el embudo comercial desde aquí.</p>
+<form method="post" action="{% url 'store:inbox_assign_workflow' selected.id %}" data-ib-contact-form>
+  {% csrf_token %}
+  <p class="ib-note" data-ib-note hidden>No se pudo asignar.</p>
+  <button class="ib-save" type="submit">Asignar embudo comercial</button>
+</form>
+{% endif %}
+{% else %}
+<div class="ib-empty">El embudo aparece al abrir una conversación.</div>
+{% endif %}

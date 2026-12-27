@@ -4,38 +4,38 @@
   <meta charset="utf-8">
   <title>{{ title }}</title>
   <style>
-    @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: Helvetica, Arial, sans-serif; font-size: 9px; color: #0f172a; }
-    h1 { font-size: 14px; margin: 0 0 4px; }
-    h2 { font-size: 12px; margin: 12px 0 4px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-    th, td { border: 1px solid #cbd5e1; padding: 4px 5px; vertical-align: top; }
-    th { background: #e8eef6; text-align: left; }
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10px; color: #0f172a; }
+    h1 { font-size: 14px; margin: 0 0 2px; }
+    .sub { color: #64748b; margin: 0 0 12px; }
+    h2 { font-size: 11px; margin: 12px 0 6px; color: #334155; letter-spacing: .04em; text-transform: uppercase; }
+    .ev { border-bottom: 1px solid #e2e8f0; padding: 7px 0; }
+    .arr { font-size: 16px; font-weight: 800; }
+    .who { font-size: 11px; font-weight: 700; }
+    .loc { color: #334155; }
+    .muted { color: #64748b; font-size: 9px; }
   </style>
 </head>
 <body>
   <h1>{{ title }}</h1>
+  <p class="sub">Llegada: 90 min antes del evento</p>
   {% if not departments %}
   <p>No hay eventos este día.</p>
   {% endif %}
   {% for dept in departments %}
   <h2>{{ dept.name }}</h2>
-  <table>
-    <thead>
-      <tr>
-        {% for header in headers %}<th>{{ header }}</th>{% endfor %}
-      </tr>
-    </thead>
-    <tbody>
-      {% for row in dept.rows %}
-      <tr>
-        {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
-      </tr>
-      {% empty %}
-      <tr><td colspan="7">Sin eventos</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  {% for ev in dept.events %}
+  <div class="ev">
+    <div class="arr">Llegar {{ ev.arrival|default:"—" }}</div>
+    <div class="who">{{ ev.client_name }}{% if ev.span_label %} · {{ ev.span_label }}{% endif %}{% if ev.event_time %} · evento {{ ev.event_time }}{% endif %}</div>
+    <div class="loc">{{ ev.location|default:"Sin ubicación" }}</div>
+    {% if ev.maps_url %}<div class="muted">{{ ev.maps_url }}</div>{% endif %}
+    <div class="muted">{{ ev.phone }}{% if ev.remaining %} · Deben {{ ev.remaining }}{% endif %}</div>
+    {% if ev.notes %}<div class="muted">{{ ev.notes }}</div>{% endif %}
+  </div>
+  {% empty %}
+  <p>Sin eventos</p>
+  {% endfor %}
   {% endfor %}
 </body>
 </html>

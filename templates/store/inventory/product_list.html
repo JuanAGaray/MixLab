@@ -99,6 +99,12 @@
   border-color: #cbd5e1;
   box-shadow: none;
 }
+.inv-prod-card.is-just-added {
+  opacity: 1;
+  filter: none;
+  outline: 2px solid #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .16);
+}
 .inv-inactive-wrap {
   margin-top: .55rem;
   padding-top: .45rem;
@@ -518,7 +524,7 @@
         </div>
         <div class="modal-body">
           <p class="mb-1 small">¿Eliminar <strong id="inv-delete-product-name">este producto</strong>?</p>
-          <p class="text-muted small mb-0">Esta acción no se puede deshacer.</p>
+          <p class="text-muted small mb-0">Se quita del inventario. Si está en cotizaciones, el nombre y el precio quedan guardados ahí.</p>
           <div id="inv-delete-product-error" class="text-danger small mt-2 d-none"></div>
         </div>
         <div class="modal-footer py-2">
@@ -793,6 +799,7 @@
         if (card) card.remove();
         syncCategoryLayout(block);
         hideModal(deleteModal);
+        if (res.data.message) showInventoryNotice(res.data.message);
       })
       .catch(function() {
         if (deleteProductError) {
@@ -865,6 +872,8 @@
       if (p.edit_url) editBtn.setAttribute('data-full-edit-url', p.edit_url);
       editBtn.setAttribute('data-product-id', String(p.id));
     }
+    const dupBtn = card.querySelector('[data-duplicate-url]');
+    if (dupBtn && p.duplicate_url) dupBtn.setAttribute('data-duplicate-url', p.duplicate_url);
     placeCardByAvailability(card, !!p.available);
     if (p.category_id) {
       const targetBlock = document.querySelector('.inv-cat-block[data-category-id="' + p.category_id + '"]');
@@ -880,6 +889,110 @@
       }
     }
   }
+
+  function showInventoryNotice(text, isError) {
+    let notice = document.getElementById('inv-action-notice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'inv-action-notice';
+      notice.setAttribute('role', 'status');
+      const host = document.querySelector('.container-fluid') || document.body;
+      const head = host.querySelector('.ops-page-head');
+      if (head && head.parentNode) head.parentNode.insertBefore(notice, head.nextSibling);
+      else host.insertBefore(notice, host.firstChild);
+    }
+    notice.className = 'alert py-2 px-3 mb-3 ' + (isError ? 'alert-danger' : 'alert-success');
+    notice.textContent = text;
+  }
+
+  function revealInventoryTarget(el) {
+    if (!el) return;
+    el.classList.add('is-just-added');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(function() { el.classList.remove('is-just-added'); }, 3200);
+  }
+
+  function insertDuplicatedProduct(data, sourceCard) {
+    const product = data.product || {};
+    const existing = document.querySelector('.inv-prod-card[data-product-id="' + product.id + '"]');
+    if (existing) {
+      revealInventoryTarget(existing);
+      return existing;
+    }
+    const holder = document.createElement('div');
+    holder.innerHTML = (data.card_html || '').trim();
+    const card = holder.querySelector('.inv-prod-card');
+    if (!card) return null;
+    let block = null;
+    if (product.category_id) {
+      block = document.querySelector('.inv-cat-block[data-category-id="' + product.category_id + '"]');
+    }
+    if (!block && sourceCard) block = sourceCard.closest('.inv-cat-block');
+    if (!block) block = document.querySelector('.inv-cat-block:not([data-category-id])');
+    if (!block) return null;
+    const grid = product.available
+      ? block.querySelector('[data-active-grid]')
+      : block.querySelector('[data-inactive-grid]');
+    if (!grid) return null;
+    grid.appendChild(card);
+    syncCategoryLayout(block);
+    revealInventoryTarget(card);
+    const countEl = document.querySelector('.ops-subtitle');
+    if (countEl) {
+      const n = document.querySelectorAll('.inv-prod-card[data-product-id]').length;
+      countEl.textContent = n + ' producto' + (n === 1 ? '' : 's') + ' organizados por categoría.';
+    }
+    return card;
+  }
+
+  let duplicateBusy = false;
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target.closest('[data-duplicate-url]');
+    if (!btn || !btn.closest('.inv-prod-card')) return;
+    ev.preventDefault();
+    if (duplicateBusy) return;
+    const url = btn.getAttribute('data-duplicate-url');
+    if (!url) return;
+    duplicateBusy = true;
+    btn.classList.add('disabled');
+    const sourceCard = btn.closest('.inv-prod-card');
+    const fd = new FormData();
+    fd.set('show_type', '1');
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': csrftoken,
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      },
+      body: fd,
+    })
+    .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+    .then(function(res) {
+      duplicateBusy = false;
+      btn.classList.remove('disabled');
+      if (!res.data || !res.data.success) {
+        showInventoryNotice((res.data && res.data.error) || 'No se pudo duplicar el producto.', true);
+        return;
+      }
+      const card = insertDuplicatedProduct(res.data, sourceCard);
+      showInventoryNotice(res.data.message || 'Producto duplicado.');
+      if (!card && res.data.product && res.data.product.id) {
+        window.location.href = "{% url 'store:inventory_list' %}?highlight=" + res.data.product.id;
+      }
+    })
+    .catch(function() {
+      duplicateBusy = false;
+      btn.classList.remove('disabled');
+      showInventoryNotice('Error de red al duplicar el producto.', true);
+    });
+  });
+
+  (function highlightFromQuery() {
+    const id = new URLSearchParams(window.location.search).get('highlight');
+    if (!id) return;
+    revealInventoryTarget(document.querySelector('.inv-prod-card[data-product-id="' + id + '"]'));
+  })();
 
   const VARIATION_TYPES = [
     {% for value, label in variation_type_choices %}

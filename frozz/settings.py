@@ -55,6 +55,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'store.middleware.SystemErrorAlertMiddleware',
 ]
 
 ROOT_URLCONF = 'frozz.urls'
@@ -310,3 +311,56 @@ DIAN_TEST_SET_ID = os.environ.get('DIAN_TEST_SET_ID', '').strip()
 DIAN_HAB_INVOICES = int(os.environ.get('DIAN_HAB_INVOICES', '30'))
 DIAN_HAB_CREDIT_NOTES = int(os.environ.get('DIAN_HAB_CREDIT_NOTES', '10'))
 DIAN_HAB_DEBIT_NOTES = int(os.environ.get('DIAN_HAB_DEBIT_NOTES', '10'))
+
+# GOWA: el inbox lee el historial aquí. Supabase solo guarda metadatos.
+GOWA_BASE_URL = os.environ.get(
+    'GOWA_BASE_URL',
+    'https://automations-gowa.8rktet.easypanel.host',
+).strip()
+GOWA_BASIC_USER = os.environ.get('GOWA_BASIC_USER', '').strip()
+GOWA_BASIC_PASSWORD = os.environ.get('GOWA_BASIC_PASSWORD', '')
+GOWA_DEVICE_ID = os.environ.get('GOWA_DEVICE_ID', '').strip()
+# Secreto HMAC del webhook de GOWA. Vacío: el receptor acepta el aviso, pero conviene configurarlo.
+GOWA_WEBHOOK_SECRET = os.environ.get('GOWA_WEBHOOK_SECRET', '').strip()
+
+# ElevenLabs: análisis y nota de voz para contactos nuevos. La clave no va en el repo.
+ELEVENLABS_API_KEY = (
+    os.environ.get('ELEVENLABS_API_KEY', '')
+    or os.environ.get('ELEVENLABS-API-KEY', '')
+).strip()
+ELEVENLABS_VOICE_ID = (
+    os.environ.get('ELEVENLABS_VOICE_ID', '')
+    or os.environ.get('ID_VOICE', '')
+    or 'qIvdA6Hd1V5csJbzlVbN'
+).strip()
+ELEVENLABS_AGENT_ID = os.environ.get('ELEVENLABS_AGENT_ID', '').strip()
+
+# Grupo de WhatsApp "Errores y Seguimientos". El entorno puede reemplazar este ID.
+N8N_WHATSAPP_GROUP_ID = os.environ.get(
+    'N8N_WHATSAPP_GROUP_ID',
+    '120363416379956063@g.us',
+).strip()
+
+# Comandos con barra del inbox. Cambiar esta lista para personalizar los textos.
+INBOX_SLASH_COMMANDS = [
+    {
+        'cmd': '/saludo',
+        'label': 'Saludo',
+        'text': 'Hola, gracias por escribir a MixLab. ¿En qué te podemos ayudar?',
+    },
+    {
+        'cmd': '/gracias',
+        'label': 'Gracias',
+        'text': 'Gracias por tu mensaje. Quedamos atentos a cualquier otra consulta.',
+    },
+    {
+        'cmd': '/horario',
+        'label': 'Horario',
+        'text': 'Nuestro horario de atención es de lunes a viernes, de 8:00 a. m. a 5:00 p. m.',
+    },
+    {
+        'cmd': '/catalogo',
+        'label': 'Catálogo',
+        'text': 'Te comparto nuestro catálogo. Si quieres, te indico disponibilidad y precios.',
+    },
+]

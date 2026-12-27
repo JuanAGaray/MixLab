@@ -45,9 +45,10 @@
     </div>
   {% for item in row.bookings %}
   {% with b=item.booking %}
-  <div class="event-row {% if item.is_past %}is-past{% endif %}{% if not item.pay_paid %} needs-confirm{% endif %}">
+  <div class="event-row {% if item.has_debt %}has-balance{% else %}is-paid{% endif %}{% if not item.pay_paid %} needs-confirm{% endif %}" style="--dept-color:{{ b.dept_color|default:'#64748b' }}">
     <div class="event-meta" style="color:{{ b.dept_color|default:'#047857' }}">
-      {% if b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}—{% endif %}
+      {% if b.span_continues %}Continúa{% elif b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}—{% endif %}
+      {% if b.span_label %}<div class="small">{{ b.span_label }}</div>{% endif %}
     </div>
     <div class="flex-grow-1">
       <div class="fw-semibold">
@@ -96,7 +97,8 @@
       </div>
       <div class="small mt-1">
         <button type="button" class="btn btn-link btn-sm p-0"
-                data-booking-id="{{ b.id }}">Ver detalle</button>
+                data-booking-id="{{ b.id }}"
+                data-agenda-day="{{ row.date|date:'Y-m-d' }}">Ver detalle</button>
         {% if b.quotation_id %}
         · <a href="{% url 'store:quotation_detail' quotation_id=b.quotation_id %}">COT-{{ b.quotation_id }}</a>
         {% endif %}
@@ -147,19 +149,24 @@
       </div>
       {% for item in row.bookings %}
       {% with b=item.booking %}
-      <div class="event-row is-past">
+      <div class="event-row is-paid" style="--dept-color:{{ b.dept_color|default:'#64748b' }}">
         <div class="event-meta">
-          {% if b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}—{% endif %}
+          {% if b.span_continues %}Continúa{% elif b.event_time %}{{ b.event_time|time:"H:i" }}{% else %}—{% endif %}
+          {% if b.span_label %}<div class="small">{{ b.span_label }}</div>{% endif %}
         </div>
         <div class="flex-grow-1">
-          <div class="fw-semibold">{{ b.display_client_name|default:b.client_name|default:"Cliente" }}</div>
+          <div class="fw-semibold">
+            <span class="combo-dept-dot align-middle me-1" style="background:{{ b.dept_color|default:'#64748b' }}"></span>
+            {{ b.display_client_name|default:b.client_name|default:"Cliente" }}
+          </div>
           <div class="small mt-1">
             <span class="text-success me-2">Abonado: ${{ item.pay_paid|floatformat:0 }}</span>
             <span class="text-muted">Deben: $0</span>
           </div>
           <div class="small mt-1">
             <button type="button" class="btn btn-link btn-sm p-0"
-                    data-booking-id="{{ b.id }}">Ver detalle</button>
+                    data-booking-id="{{ b.id }}"
+                data-agenda-day="{{ row.date|date:'Y-m-d' }}">Ver detalle</button>
             {% if b.quotation_id %}
             · <a href="{% url 'store:quotation_detail' quotation_id=b.quotation_id %}">COT-{{ b.quotation_id }}</a>
             {% endif %}

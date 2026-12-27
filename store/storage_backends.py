@@ -91,28 +91,49 @@ class SupabaseMediaStorage(Storage):
         return f'{self.base_url}/storage/v1/object/{self.bucket}/{path}'
 
     def url(self, name: str) -> str:
+        if self._fallback is not None and self._fallback.exists(name):
+            return self._fallback.url(name)
         if self._use_fallback():
             return self._fallback.url(name)
         path = quote(self._normalize_name(name), safe='/')
         return f'{self.base_url}/storage/v1/object/public/{self.bucket}/{path}'
 
     def exists(self, name: str) -> bool:
+        if self._fallback is not None and self._fallback.exists(name):
+            return True
         if self._use_fallback():
             return self._fallback.exists(name)
-        response = requests.get(self.url(name), timeout=15)
-        return response.status_code == 200
+        try:
+            response = requests.head(self.url(name), timeout=15)
+            if response.status_code == 200:
+                return True
+            # Algunos buckets no permiten HEAD; no descargar el archivo entero.
+            if response.status_code in (400, 403, 405):
+                probe = requests.get(self.url(name), timeout=15, stream=True)
+                ok = probe.status_code == 200
+                probe.close()
+                return ok
+            return False
+        except Exception:
+            return False
 
     def delete(self, name: str) -> None:
-        if self._use_fallback():
+        if self._fallback is not None and self._fallback.exists(name):
             self._fallback.delete(name)
+        if self._use_fallback():
             return
-        response = requests.delete(
-            self._upload_url(name),
-            headers=self._headers(),
-            timeout=30,
-        )
-        if response.status_code not in (200, 204, 404):
-            response.raise_for_status()
+        try:
+            response = requests.delete(
+                self._upload_url(name),
+                headers=self._headers(),
+                timeout=30,
+            )
+            if response.status_code not in (200, 204, 404):
+                if self._fallback is None:
+                    response.raise_for_status()
+        except Exception:
+            if self._fallback is None:
+                raise
 
     def size(self, name: str) -> int:
         if self._use_fallback():
@@ -120,6 +141,12 @@ class SupabaseMediaStorage(Storage):
         response = requests.head(self.url(name), timeout=15)
         response.raise_for_status()
         return int(response.headers.get('Content-Length', 0))
+
+    def _save_local(self, name: str, data, content_type: str | None = None) -> str:
+        payload = ContentFile(data, name=os.path.basename(name))
+        if content_type:
+            payload.content_type = content_type
+        return self._fallback._save(name, payload)
 
     def _save(self, name: str, content) -> str:
         if self._use_fallback():
@@ -136,19 +163,27 @@ class SupabaseMediaStorage(Storage):
             or mimetypes.guess_type(name)[0]
             or 'application/octet-stream'
         )
-        response = requests.post(
-            self._upload_url(name),
-            headers=self._headers(content_type=content_type, upsert=True),
-            data=data,
-            timeout=60,
-        )
+        try:
+            response = requests.post(
+                self._upload_url(name),
+                headers=self._headers(content_type=content_type, upsert=True),
+                data=data,
+                timeout=60,
+            )
+        except requests.RequestException as exc:
+            if self._fallback is not None:
+                return self._save_local(name, data, content_type)
+            raise OSError(f'Error subiendo a Supabase Storage: {exc}') from exc
+
         if response.status_code not in (200, 201):
-            # Mensaje más claro para debugging en producción
             detail = ''
             try:
                 detail = response.text[:500]
             except Exception:
                 pass
+            # En local, si Supabase corta por cuota/plan, guardar en disco para no tumbar la vista.
+            if self._fallback is not None:
+                return self._save_local(name, data, content_type)
             raise OSError(
                 f'Error subiendo a Supabase Storage ({response.status_code}): {detail or response.reason}'
             )
@@ -181,8 +216,15 @@ class SupabaseMediaStorage(Storage):
         return self._save(name, content)
 
     def open(self, name, mode='rb'):
+        if self._fallback is not None and self._fallback.exists(name):
+            return self._fallback.open(name, mode)
         if self._use_fallback():
             return self._fallback.open(name, mode)
-        response = requests.get(self.url(name), timeout=30)
+        response = requests.get(
+            f'{self.base_url}/storage/v1/object/public/{self.bucket}/{quote(self._normalize_name(name), safe="/")}',
+            timeout=30,
+        )
+        if response.status_code != 200 and self._fallback is not None and self._fallback.exists(name):
+            return self._fallback.open(name, mode)
         response.raise_for_status()
         return ContentFile(response.content, name=name)

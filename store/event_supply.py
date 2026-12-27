@@ -10,6 +10,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 
+from django.db.models import Q
+
 from store.inbox_views import _api_key_ok
 from store.models import ComboBooking, MachineCityStock, RentalCombo
 
@@ -72,7 +74,12 @@ def machine_availability(department, event_date, needed=1):
     if label:
         bookings = (
             ComboBooking.objects
-            .filter(event_date=event_date, status__in=BUSY_BOOKING_STATUSES)
+            .filter(status__in=BUSY_BOOKING_STATUSES)
+            .filter(event_date__lte=event_date)
+            .filter(
+                Q(event_end_date__isnull=True, event_date=event_date)
+                | Q(event_end_date__gte=event_date)
+            )
             .select_related('quotation')
             .prefetch_related('machines')
         )

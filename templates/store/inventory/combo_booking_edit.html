@@ -35,9 +35,16 @@
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
 
         <div class="mb-3">
-          <label class="form-label fw-semibold" for="event_date">Fecha del evento</label>
+          <label class="form-label fw-semibold" for="event_date">Fecha de inicio</label>
           <input type="date" class="form-control" id="event_date" name="event_date"
                  value="{{ booking.event_date|date:'Y-m-d' }}" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="event_end_date">Fecha final</label>
+          <input type="date" class="form-control" id="event_end_date" name="event_end_date"
+                 value="{% if booking.spans_multiple_days %}{{ booking.event_end_date|date:'Y-m-d' }}{% endif %}">
+          <div class="form-text">Si el evento dura varios días. Déjala vacía si es un solo día.</div>
         </div>
 
         <div class="mb-3">
@@ -84,4 +91,17 @@
     </div>
   </div>
 </div>
+<script>
+(function () {
+  var start = document.getElementById('event_date');
+  var end = document.getElementById('event_end_date');
+  if (!start || !end) return;
+  function syncEnd() {
+    end.min = start.value || '';
+    if (end.value && start.value && end.value < start.value) end.value = start.value;
+  }
+  start.addEventListener('change', syncEnd);
+  syncEnd();
+})();
+</script>
 {% endblock %}

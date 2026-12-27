@@ -1,0 +1,17 @@
+{% for item in conversations %}
+<a class="ib-row{% if selected and item.id == selected.id %} is-on{% endif %}"
+   data-id="{{ item.id }}"
+   data-last-time="{{ item.last_message_at|date:'c' }}"
+   href="{% url 'store:inbox_conversation' item.id %}">
+  <span class="ib-row-avatar" aria-hidden="true">{{ item.display_initial|default:"?" }}</span>
+  <span class="ib-row-body">
+    <span class="ib-row-top">
+      <strong>{% if item.is_unread %}<span class="ib-unread"></span>{% endif %}<span class="ib-name">{{ item.display_name }}</span>{% if item.from_facebook %}<span class="ib-fb" title="Facebook" aria-label="Facebook"><i class="bi bi-facebook"></i></span>{% endif %}</strong>
+      <span class="ib-when">{{ item.list_when|default:item.when_label }}</span>
+    </span>
+    <span class="ib-preview" data-ib-preview{% if not item.last_preview|default:"" %} hidden{% endif %}>{{ item.last_preview|default:"" }}</span>
+  </span>
+</a>
+{% empty %}
+<div class="ib-empty">No hay conversaciones con ese filtro.</div>
+{% endfor %}

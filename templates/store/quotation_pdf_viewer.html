@@ -65,24 +65,27 @@
     .pdf-frame-wrap {
       position: relative;
       width: min(100%, var(--pdf-frame-width));
-      height: var(--pdf-frame-height);
-      max-height: 1180px;
+      min-height: var(--pdf-frame-height);
       background: #525659;
       border-radius: 10px;
-      overflow: hidden;
+      overflow: auto;
       box-shadow:
         0 0 0 1px rgba(255,255,255,0.08),
         0 18px 48px rgba(0, 0, 0, 0.45);
       flex: 0 0 auto;
+      padding: 12px;
     }
-    .pdf-frame-wrap iframe,
-    .pdf-frame-wrap embed,
-    .pdf-frame-wrap object {
+    #pdf-pages {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    #pdf-pages canvas {
       width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-      background: #525659;
+      height: auto;
+      background: #fff;
+      box-shadow: 0 2px 10px rgba(0,0,0,.25);
     }
     .btn-viewer {
       border-radius: 999px;
@@ -130,7 +133,7 @@
           {% if is_factura %}FAC{% else %}COT{% endif %}-{{ quote.id }} · {{ quote.display_client_name|default:"Sin cliente" }}
           {% if is_paid %}<span class="badge text-bg-success ms-1">Pagado</span>{% endif %}
         </p>
-        <p class="viewer-sub">{{ filename }} · {{ quote.total }} COP · {% if show_iva %}Detallado con IVA{% else %}Detallado sin IVA{% endif %}{% if is_factura %} · Factura{% endif %}</p>
+        <p class="viewer-sub">{{ filename }} · {{ pdf_total|default:quote.total }} COP · {% if show_iva %}Con IVA agregado{% else %}Sin IVA{% endif %}{% if is_factura %} · Factura{% endif %}</p>
       </div>
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <div class="btn-group btn-group-sm" role="group" aria-label="Formato PDF">
@@ -166,35 +169,69 @@
             <div class="small mt-1" style="color:#94a3b8;">La primera vez puede tardar unos segundos</div>
           </div>
         </div>
-        <iframe
-          id="pdf-frame"
-          title="Visor PDF COT-{{ quote.id }}"
-          src="{{ pdf_file_url }}#toolbar=1&navpanes=0&view=FitH"
-          type="application/pdf"
-        ></iframe>
+        <div id="pdf-pages" aria-label="Visor PDF COT-{{ quote.id }}"></div>
       </div>
     </div>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script>
     (function () {
-      var frame = document.getElementById('pdf-frame');
+      var pagesEl = document.getElementById('pdf-pages');
       var hint = document.getElementById('loading-hint');
       var printBtn = document.getElementById('btn-print-pdf');
+      var fileUrl = "{{ pdf_file_url|escapejs }}";
+
       function hideHint() {
         if (hint) hint.classList.add('hide');
       }
-      if (frame) {
-        frame.addEventListener('load', hideHint);
-        setTimeout(hideHint, 2500);
+      function showError(msg) {
+        if (!hint) return;
+        hint.classList.remove('hide');
+        hint.innerHTML = '<div class="text-center px-3"><div class="mb-2">' + msg + '</div>'
+          + '<a class="btn btn-primary btn-sm" href="' + fileUrl + '" target="_blank" rel="noopener">Abrir PDF</a></div>';
       }
-      if (printBtn && frame) {
-        printBtn.addEventListener('click', function () {
-          try {
-            frame.contentWindow.focus();
-            frame.contentWindow.print();
-          } catch (e) {
-            window.open("{{ pdf_file_url }}", '_blank');
+
+      if (!window.pdfjsLib) {
+        showError('No se pudo cargar el visor PDF.');
+        return;
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
+      fetch(fileUrl, { credentials: 'same-origin' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('No se pudo generar el PDF (' + res.status + ').');
+          return res.arrayBuffer();
+        })
+        .then(function (data) {
+          return pdfjsLib.getDocument({ data: data }).promise;
+        })
+        .then(function (pdf) {
+          var chain = Promise.resolve();
+          for (var n = 1; n <= pdf.numPages; n++) {
+            (function (pageNum) {
+              chain = chain.then(function () {
+                return pdf.getPage(pageNum).then(function (page) {
+                  var viewport = page.getViewport({ scale: 1.35 });
+                  var canvas = document.createElement('canvas');
+                  var ctx = canvas.getContext('2d');
+                  canvas.width = viewport.width;
+                  canvas.height = viewport.height;
+                  pagesEl.appendChild(canvas);
+                  return page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                });
+              });
+            })(n);
           }
+          return chain;
+        })
+        .then(hideHint)
+        .catch(function (err) {
+          showError((err && err.message) || 'No se pudo mostrar el PDF.');
+        });
+
+      if (printBtn) {
+        printBtn.addEventListener('click', function () {
+          window.open(fileUrl, '_blank');
         });
       }
     })();

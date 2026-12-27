@@ -1,0 +1,8 @@
+{
+    "mcpServers": {
+      "n8n": {
+        "type": "streamable-http",
+        "url": "https://automations-n8n.8rktet.easypanel.host/mcp-server/http"
+      }
+    }
+  }

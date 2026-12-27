@@ -9,48 +9,27 @@
     </div>
   </div>
   <div class="ib-head-actions">
-    <button type="button" class="ib-ia-btn" data-ib-ia aria-expanded="false" aria-label="Resumen IA">
-      <span class="ib-ia-badge">
-        <svg class="ib-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.4 6.1 6.6.5-5 4.3 1.6 6.4L12 16.6 6.4 19.9 8 13.5 3 9.2l6.6-.5L12 2.6z"/></svg>
-        IA
-      </span>
+    <button type="button" class="ib-head-more" data-ib-head-menu-toggle aria-expanded="false" aria-haspopup="menu" aria-label="Más opciones">
+      <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
     </button>
-    <button type="button" class="ib-contact-btn" data-ib-contact aria-expanded="false">Contacto</button>
+    <div class="ib-head-menu" data-ib-head-menu hidden role="menu" aria-label="Opciones del chat">
+      <button type="button" role="menuitem" data-ib-funnel>Estado de embudo comercial</button>
+      <button type="button" role="menuitem" data-ib-contact>Perfil del cliente</button>
+      <button type="button" role="menuitem" data-ib-ia>Análisis IA</button>
+    </div>
   </div>
 </header>
-{% if selected.workflow_steps %}
-<div class="ib-flow" aria-label="{{ selected.workflow_name }}">
-  <div class="ib-flow-name">{{ selected.workflow_name }}</div>
-  {% if selected.opportunity.status != 'open' and selected.status_label %}
-  <span class="ib-flow-status">{{ selected.status_label }}</span>
-  {% endif %}
-  <ol class="ib-flow-steps">
-    {% for step in selected.workflow_steps %}
-    <li class="ib-step is-{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}>
-      <span class="ib-step-dot" aria-hidden="true"></span>
-      <span class="ib-step-label">{{ step.label }}</span>
-    </li>
-    {% endfor %}
-  </ol>
-</div>
-{% else %}
-<div class="ib-flow is-empty">
-  <span>Sin workflow asignado</span>
-  <form method="post" action="{% url 'store:inbox_assign_workflow' selected.id %}" data-ib-contact-form>
-    {% csrf_token %}
-    <p class="ib-note" data-ib-note hidden>No se pudo asignar.</p>
-    <button class="ib-assign" type="submit">Asignar embudo comercial</button>
-  </form>
-</div>
-{% endif %}
 <div class="ib-thread" id="ib-thread">
   {% for msg in thread %}
   {% if msg.show_day %}
   <div class="ib-day">{% if msg.timestamp %}{{ msg.timestamp|date:"l d M" }}{% else %}{{ msg.created_at|date:"l d M" }}{% endif %}</div>
   {% endif %}
-  <div class="ib-bubble {% if msg.is_incoming %}in{% else %}out{% endif %}{% if msg.ad %} has-ad{% endif %}">
+  <div class="ib-bubble {% if msg.is_incoming %}in{% else %}out{% endif %}{% if msg.ad %} has-ad{% endif %}"{% if msg.external_id %} data-external-id="{{ msg.external_id }}"{% endif %}>
     {% if msg.show_sender %}
     <div class="ib-who">{{ msg.sender_label }}</div>
+    {% endif %}
+    {% if msg.is_automated %}
+    <div class="ib-auto">Automatización</div>
     {% endif %}
     {% if msg.reply %}
     <div class="ib-quote">
@@ -74,14 +53,22 @@
       </span>
     {% if msg.ad.href %}</a>{% else %}</div>{% endif %}
     {% endif %}
-    {% if msg.media_url and msg.media_view == 'image' %}
-    <a class="ib-media{% if msg.message_type == 'sticker' %} is-sticker{% endif %}" href="{{ msg.media_url }}" target="_blank" rel="noopener">
-      <img src="{{ msg.media_url }}" alt="{{ msg.media_name|default:'Imagen' }}">
+    {% if msg.media_src and msg.media_view == 'image' %}
+    <a class="ib-media{% if msg.message_type == 'sticker' %} is-sticker{% endif %}" href="{{ msg.media_src }}" target="_blank" rel="noopener">
+      <img src="{{ msg.media_src }}" alt="{{ msg.media_name|default:'Imagen' }}">
     </a>
-    {% elif msg.media_url and msg.media_view == 'video' %}
-    <video class="ib-media" controls preload="metadata" src="{{ msg.media_url }}"></video>
-    {% elif msg.media_url and msg.media_view == 'audio' %}
-    <audio class="ib-media" controls preload="none" src="{{ msg.media_url }}"></audio>
+    {% elif msg.media_src and msg.media_view == 'video' %}
+    <video class="ib-media" controls preload="metadata" src="{{ msg.media_src }}"></video>
+    {% elif msg.media_src and msg.media_view == 'audio' %}
+    <div class="ib-voice" data-ib-voice>
+      <span class="ib-voice-avatar" aria-hidden="true">{% if msg.is_incoming %}{{ selected.display_initial|default:"?" }}{% else %}{{ msg.sender_label|default:"U"|slice:":1"|upper }}{% endif %}<span class="ib-voice-mic"><i class="bi bi-mic-fill"></i></span></span>
+      <button type="button" class="ib-voice-play" data-ib-voice-play aria-label="Reproducir audio"><i class="bi bi-play-fill" aria-hidden="true"></i></button>
+      <div class="ib-voice-main">
+        <div class="ib-voice-wave" data-ib-voice-wave role="slider" aria-label="Progreso del audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="ib-voice-dot" data-ib-voice-dot></span></div>
+        <span class="ib-voice-time" data-ib-voice-time>0:00</span>
+      </div>
+      <audio class="ib-media" preload="none" src="{{ msg.media_src }}"></audio>
+    </div>
     {% elif msg.media_url and msg.media_kind %}
     <button type="button" class="ib-file" data-ib-file data-src="{% url 'store:inbox_file' msg.id %}" data-name="{{ msg.media_name|default:'Documento' }}">{{ msg.media_name|default:"Documento" }}</button>
     {% elif msg.message_type and msg.message_type != 'text' %}
@@ -89,10 +76,13 @@
     {% endif %}
     {% if msg.caption %}
     <div class="ib-text">{{ msg.caption }}</div>
-    {% elif not msg.media_url %}
+    {% elif not msg.media_src and not msg.media_url %}
     <div class="ib-text">(sin texto)</div>
     {% endif %}
-    <time>{% if msg.timestamp %}{{ msg.timestamp|date:"H:i" }}{% else %}{{ msg.created_at|date:"H:i" }}{% endif %}</time>
+    <div class="ib-meta">
+      <time>{% if msg.timestamp %}{{ msg.timestamp|date:"H:i" }}{% else %}{{ msg.created_at|date:"H:i" }}{% endif %}</time>
+      {% if not msg.is_incoming %}<span class="ib-ack is-sent" aria-label="Enviado">✓✓</span>{% endif %}
+    </div>
   </div>
   {% if msg.ad.is_ad %}
   <div class="ib-ad-note">Este chat se inició a partir de un anuncio</div>
@@ -101,6 +91,56 @@
   <div class="ib-empty">Todavía no hay mensajes.</div>
   {% endfor %}
 </div>
+<form class="ib-compose" data-ib-compose data-send-url="{% url 'store:inbox_send' selected.id %}" data-chat-id="{{ selected.id }}">
+  {% csrf_token %}
+  <div class="ib-slash" data-ib-slash hidden role="listbox" aria-label="Mensajes automatizados"></div>
+  <div class="ib-attach-menu" data-ib-attach-menu hidden role="menu" aria-label="Adjuntar">
+    <button type="button" role="menuitem" data-ib-pick="document"><span class="ib-attach-ico is-doc"><i class="bi bi-file-earmark-text-fill" aria-hidden="true"></i></span>Documento</button>
+    <button type="button" role="menuitem" data-ib-pick="media"><span class="ib-attach-ico is-media"><i class="bi bi-image-fill" aria-hidden="true"></i></span>Fotos y videos</button>
+    <button type="button" role="menuitem" data-ib-pick="camera"><span class="ib-attach-ico is-cam"><i class="bi bi-camera-fill" aria-hidden="true"></i></span>Cámara</button>
+    <button type="button" role="menuitem" data-ib-pick="audio"><span class="ib-attach-ico is-audio"><i class="bi bi-headphones" aria-hidden="true"></i></span>Audio</button>
+  </div>
+  <div class="ib-emoji" data-ib-emoji hidden aria-label="Emojis"></div>
+  <div class="ib-compose-attach" data-ib-attach hidden></div>
+  <p class="ib-compose-status" data-ib-compose-status hidden></p>
+  <div class="ib-compose-row" data-ib-compose-row>
+    <button type="button" class="ib-compose-btn" data-ib-attach-toggle aria-label="Adjuntar" title="Adjuntar" aria-expanded="false">
+      <i class="bi bi-paperclip" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="ib-compose-btn" data-ib-emoji-toggle aria-label="Emoji" title="Emoji">
+      <i class="bi bi-emoji-smile" aria-hidden="true"></i>
+    </button>
+    <label class="ib-sr" for="ib-compose-text">Mensaje</label>
+    <textarea id="ib-compose-text" class="ib-compose-text" data-ib-compose-text rows="1" maxlength="4000" placeholder="Escribe un mensaje"></textarea>
+    <button type="button" class="ib-compose-btn" data-ib-record aria-label="Grabar audio" title="Grabar audio">
+      <i class="bi bi-mic-fill" aria-hidden="true"></i>
+    </button>
+    <button type="submit" class="ib-compose-send" data-ib-send aria-label="Enviar" title="Enviar">
+      <i class="bi bi-send-fill" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="ib-rec" data-ib-rec hidden>
+    <button type="button" class="ib-compose-btn" data-ib-rec-cancel aria-label="Borrar grabación" title="Borrar">
+      <i class="bi bi-trash3" aria-hidden="true"></i>
+    </button>
+    <span class="ib-rec-dot" aria-hidden="true"></span>
+    <time class="ib-rec-time" data-ib-rec-time>0:00</time>
+    <div class="ib-rec-wave" data-ib-rec-wave aria-hidden="true"></div>
+    <button type="button" class="ib-compose-btn" data-ib-rec-pause aria-label="Pausar" title="Pausar">
+      <i class="bi bi-pause-fill" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="ib-compose-btn" data-ib-rec-mic aria-label="Micrófono" title="Micrófono">
+      <i class="bi bi-mic-fill" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="ib-compose-send" data-ib-rec-send aria-label="Enviar nota de voz" title="Enviar">
+      <i class="bi bi-send-fill" aria-hidden="true"></i>
+    </button>
+  </div>
+  <input type="file" data-ib-file-input hidden>
+  <input type="file" data-ib-media-input hidden accept="image/*,video/*">
+  <input type="file" data-ib-camera-input hidden accept="image/*" capture="environment">
+  <input type="file" data-ib-audio-input hidden accept="audio/*,.ogg,.opus,.mp3,.m4a,.wav,.webm,.aac">
+</form>
 {% else %}
 <div class="ib-empty">Elige una conversación de la lista.</div>
 {% endif %}

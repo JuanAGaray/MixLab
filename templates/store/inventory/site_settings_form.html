@@ -38,6 +38,18 @@
                 <div class="form-text">{{ form.whatsapp_number.help_text }}</div>
                 {% for e in form.whatsapp_number.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
               </div>
+              <div class="col-md-6">
+                <label class="form-label">{{ form.transporter_name.label }}</label>
+                {{ form.transporter_name }}
+                <div class="form-text">{{ form.transporter_name.help_text }}</div>
+                {% for e in form.transporter_name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">{{ form.transporter_whatsapp.label }}</label>
+                {{ form.transporter_whatsapp }}
+                <div class="form-text">{{ form.transporter_whatsapp.help_text }}</div>
+                {% for e in form.transporter_whatsapp.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+              </div>
               <div class="col-md-3">
                 <label class="form-label">{{ form.address_city.label }}</label>
                 {{ form.address_city }}

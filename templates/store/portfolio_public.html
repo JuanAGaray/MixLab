@@ -650,16 +650,17 @@
   .pf-gallery { background: var(--pf-navy); overflow: hidden; }
   .pf-flavors {
     background: linear-gradient(180deg, #0a1c33 0%, var(--pf-navy) 100%);
-    overflow: hidden;
+    padding-top: 3rem;
+    padding-bottom: 3rem;
   }
   .pf-flavors .pf-section-head {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
   }
   .pf-flavors .pf-section-head p {
     max-width: 540px;
-    margin: .55rem auto 0;
+    margin: .4rem auto 0;
     color: var(--pf-muted);
-    font-size: .92rem;
+    font-size: .88rem;
   }
   .pf-gallery-strip-wrap {
     position: relative;
@@ -683,31 +684,43 @@
     right: 0;
     background: linear-gradient(270deg, var(--pf-navy), transparent);
   }
+  .pf-flavors-rows {
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+  }
+  .pf-flavors-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .2rem .75rem;
+    margin: 0 0 .35rem;
+  }
+  .pf-flavors-row-title {
+    margin: 0;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: rgba(196,165,116,.92);
+    text-align: left;
+  }
+  .pf-flavors-row-note {
+    margin: 0;
+    font-size: .78rem;
+    color: rgba(247,243,236,.62);
+  }
   /* Mismo ancho que el resto del portafolio (.pf-section-inner ~1100px) */
   .pf-flavors-strip-wrap {
-    position: relative;
     width: 100%;
     max-width: 100%;
     margin: 0;
-    padding: 1.1rem 0 1.6rem;
-    overflow: hidden;
+    padding: .35rem 0 .55rem;
   }
-  .pf-flavors-strip-wrap::before,
-  .pf-flavors-strip-wrap::after {
-    content: "";
-    position: absolute;
-    top: 0; bottom: 0;
-    width: 40px;
-    z-index: 4;
-    pointer-events: none;
-  }
-  .pf-flavors-strip-wrap::before {
-    left: 0;
-    background: linear-gradient(90deg, #0a1c33, transparent);
-  }
-  .pf-flavors-strip-wrap::after {
-    right: 0;
-    background: linear-gradient(270deg, #071526, transparent);
+  .pf-flavors .pf-empty {
+    padding: .7rem .85rem;
+    margin: 0;
+    font-size: .85rem;
   }
   .pf-gallery-strip {
     display: flex;
@@ -718,23 +731,22 @@
     will-change: transform;
   }
   .pf-flavors-strip {
-    display: flex;
-    align-items: stretch;
-    gap: .9rem;
-    width: max-content;
-    padding: .5rem 0 .25rem;
-    will-change: transform;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+    width: 100%;
+    padding: .35rem 0 .2rem;
   }
-  .pf-gallery-strip.is-scrolling,
-  .pf-flavors-strip.is-scrolling {
+  @media (min-width: 640px) {
+    .pf-flavors-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1000px) {
+    .pf-flavors-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .85rem; }
+  }
+  .pf-gallery-strip.is-scrolling {
     animation: pfGalleryScroll 42s linear infinite;
   }
-  .pf-flavors-strip.is-scrolling {
-    animation-duration: 36s;
-  }
-  .pf-gallery-strip.is-scrolling:hover,
-  .pf-flavors-strip.is-scrolling:hover,
-  .pf-flavors-strip.is-scrolling:has(.pf-flavor-card:hover) {
+  .pf-gallery-strip.is-scrolling:hover {
     animation-play-state: paused;
   }
   @keyframes pfGalleryScroll {
@@ -742,29 +754,28 @@
     to { transform: translateX(-50%); }
   }
   .pf-flavor-card {
-    flex: 0 0 auto;
-    width: min(38vw, 156px);
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
     border: 1px solid rgba(196,165,116,.22);
     background: rgba(255,255,255,.03);
     overflow: hidden;
     text-align: center;
     border-radius: 2px;
-    transform: scale(1);
-    transform-origin: center center;
-    transition: transform .28s ease, box-shadow .28s ease, border-color .28s ease, z-index 0s;
-    cursor: pointer;
-    position: relative;
-    z-index: 1;
+    transition: box-shadow .2s ease, border-color .2s ease;
+    cursor: zoom-in;
   }
   .pf-flavor-card:hover {
-    transform: scale(1.12);
-    z-index: 5;
     border-color: rgba(196,165,116,.55);
-    box-shadow: 0 16px 32px rgba(0,0,0,.35);
+    box-shadow: 0 8px 18px rgba(0,0,0,.22);
   }
   @media (prefers-reduced-motion: reduce) {
     .pf-flavor-card { transition: none; }
-    .pf-flavor-card:hover { transform: none; }
   }
   .pf-flavor-media {
     position: relative;
@@ -777,17 +788,17 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    padding: .55rem;
+    box-sizing: border-box;
+    object-fit: contain;
     object-position: center;
     opacity: 0;
     filter: blur(6px);
-    transform: scale(1.04);
-    transition: opacity .65s ease, filter .8s ease, transform .9s ease;
+    transition: opacity .45s ease, filter .55s ease;
   }
   .pf-flavor-media .pf-media-img.is-loaded {
     opacity: 1;
     filter: blur(0);
-    transform: scale(1);
   }
   .pf-flavor-media.is-ready .pf-media-shimmer {
     opacity: 0;
@@ -924,8 +935,7 @@
     color: rgba(247,243,236,.65);
   }
   @media (prefers-reduced-motion: reduce) {
-    .pf-gallery-strip.is-scrolling,
-    .pf-flavors-strip.is-scrolling { animation: none; }
+    .pf-gallery-strip.is-scrolling { animation: none; }
   }
 
   .pf-addons {
@@ -1182,65 +1192,60 @@
     <div class="pf-section-head">
       <span class="pf-kicker">Sabores</span>
       <h2 class="pf-serif">Sabores para eventos</h2>
-      <p>Pulpa natural y bases sin alcohol disponibles para tu celebración. Elige los que más combinen con tu evento.</p>
+      <p>Pulpa natural, sin pulpa, cremosos y con alcohol. Algunos sabores tienen costo adicional por litro.</p>
     </div>
-    {% if event_flavors %}
-    <div class="pf-flavors-strip-wrap">
-      <div
-        class="pf-flavors-strip{% if event_flavors|length > 4 %} is-scrolling{% endif %}"
-        id="pfFlavorsStrip"
-        data-count="{{ event_flavors|length }}"
-      >
-        {% for f in event_flavors %}
-        <article class="pf-flavor-card">
-          <div class="pf-flavor-media" style="--pf-flavor-accent: {{ f.accent_color }};">
-            <div class="pf-media-shimmer" aria-hidden="true"></div>
-            {% if f.image_url %}
-            <img
-              class="pf-media-img"
-              src="{{ f.image_url }}"
-              alt="{{ f.name }}"
-              loading="lazy"
-              decoding="async"
+    {% if event_flavor_rows %}
+    <div class="pf-flavors-rows">
+      {% for row in event_flavor_rows %}
+      <div class="pf-flavors-row" data-flavor-row="{{ row.key }}">
+        <div class="pf-flavors-row-head">
+          <h3 class="pf-flavors-row-title">{{ row.name }}</h3>
+          {% if row.note %}<p class="pf-flavors-row-note">{{ row.note }}</p>{% endif %}
+        </div>
+        {% if row.products %}
+        <div class="pf-flavors-strip-wrap">
+          <div class="pf-flavors-strip" data-count="{{ row.products|length }}">
+            {% for f in row.products %}
+            <button
+              type="button"
+              class="pf-flavor-card"
+              data-pf-lightbox
+              data-mode="flavor"
+              data-title="{{ f.name|escape }}"
+              data-price="{{ row.name|escape }}"
+              data-desc="{{ row.note|default:''|escape }}"
+              data-image="{{ f.image_url }}"
+              aria-label="Ver imagen de {{ f.name }}"
             >
-            {% else %}
-            <div class="pf-flavor-fallback" style="background: {{ f.accent_color }};" aria-hidden="true">{{ f.name|slice:":1"|upper }}</div>
-            {% endif %}
+              <div class="pf-flavor-media" style="--pf-flavor-accent: {{ f.accent_color }};">
+                <div class="pf-media-shimmer" aria-hidden="true"></div>
+                {% if f.image_url %}
+                <img
+                  class="pf-media-img"
+                  src="{{ f.image_url }}"
+                  alt="{{ f.name }}"
+                  loading="lazy"
+                  decoding="async"
+                >
+                {% else %}
+                <div class="pf-flavor-fallback" style="background: {{ f.accent_color }};" aria-hidden="true">{{ f.name|slice:":1"|upper }}</div>
+                {% endif %}
+              </div>
+              <div class="pf-flavor-body">
+                <h3>{{ f.name }}</h3>
+              </div>
+            </button>
+            {% endfor %}
           </div>
-          <div class="pf-flavor-body">
-            <span class="pf-flavor-group">{{ f.group }}</span>
-            <h3>{{ f.name }}</h3>
-          </div>
-        </article>
-        {% endfor %}
-        {% if event_flavors|length > 4 %}
-        {% for f in event_flavors %}
-        <article class="pf-flavor-card" aria-hidden="true">
-          <div class="pf-flavor-media">
-            <div class="pf-media-shimmer" aria-hidden="true"></div>
-            {% if f.image_url %}
-            <img
-              class="pf-media-img"
-              src="{{ f.image_url }}"
-              alt=""
-              loading="lazy"
-              decoding="async"
-            >
-            {% else %}
-            <div class="pf-flavor-fallback" style="background: {{ f.accent_color }};" aria-hidden="true">{{ f.name|slice:":1"|upper }}</div>
-            {% endif %}
-          </div>
-          <div class="pf-flavor-body">
-            <span class="pf-flavor-group">{{ f.group }}</span>
-            <h3>{{ f.name }}</h3>
-          </div>
-        </article>
-        {% endfor %}
+        </div>
+        {% else %}
+        <div class="pf-empty">Pronto disponibles.</div>
         {% endif %}
       </div>
+      {% endfor %}
     </div>
     {% else %}
-    <div class="pf-empty">Pronto verás aquí los sabores de pulpa natural y sin alcohol disponibles.</div>
+    <div class="pf-empty">Pronto verás aquí los sabores de pulpa natural y sin pulpa disponibles.</div>
     {% endif %}
   </div>
 </section>
@@ -1444,8 +1449,10 @@
   function openLightbox(btn) {
     lastFocus = btn;
     var mode = (btn.getAttribute('data-mode') || 'package').trim();
-    if (kickerEl) kickerEl.textContent = mode === 'gallery' ? 'Galería' : 'Paquete';
-    if (mode === 'gallery') figureEl.classList.add('is-natural');
+    if (kickerEl) {
+      kickerEl.textContent = mode === 'gallery' ? 'Galería' : (mode === 'flavor' ? 'Sabor' : 'Paquete');
+    }
+    if (mode === 'gallery' || mode === 'flavor') figureEl.classList.add('is-natural');
     else figureEl.classList.remove('is-natural');
 
     titleEl.textContent = btn.getAttribute('data-title') || '';

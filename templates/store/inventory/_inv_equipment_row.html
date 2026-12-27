@@ -1,0 +1,67 @@
+{% load store_tags %}
+<tr data-product-id="{{ product.id }}">
+  <td>
+    <div class="d-flex align-items-center">
+      {% if product.image %}
+      <img src="{{ product.image.url }}" alt="" class="rounded me-2" style="width:36px;height:36px;object-fit:cover;">
+      {% else %}
+      <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
+        <i class="bi bi-tools text-muted" style="font-size:.7rem;"></i>
+      </div>
+      {% endif %}
+      <div>
+        <a href="{% url 'store:inventory_detail' product.id %}" class="text-decoration-none text-dark fw-medium">{{ product.name }}</a>
+        {% if product.rental_brand or product.rental_model %}
+        <br><small class="text-muted">{{ product.rental_brand }} {% if product.rental_model %}· {{ product.rental_model }}{% endif %}</small>
+        {% endif %}
+      </div>
+    </div>
+  </td>
+  <td class="small">{{ product.category.name }}</td>
+  <td class="small">{{ product.stock }}</td>
+  <td class="small">{{ product.purchase_cost|pesos_colombianos }}</td>
+  <td class="small">
+    {% if product.rental_commercial_value %}{{ product.rental_commercial_value|pesos_colombianos }}{% else %}<span class="text-warning">Sin valor</span>{% endif %}
+  </td>
+  <td class="small">
+    {% with tariffs=product.rental_prices.all %}
+    {% if tariffs %}
+      {% for tariff in tariffs %}{% if forloop.counter <= 2 %}
+      <div>{{ tariff.get_period_type_display }}: {{ tariff.price|pesos_colombianos }}</div>
+      {% endif %}{% endfor %}
+      {% if tariffs|length > 2 %}<small class="text-muted">+{{ tariffs|length|add:"-2" }} más</small>{% endif %}
+    {% else %}<span class="text-warning">Sin tarifas</span>{% endif %}
+    {% endwith %}
+  </td>
+  <td>
+    <form action="{% url 'store:inventory_toggle_available' product.id %}" method="get" class="d-inline">
+      <input type="hidden" name="next" value="equipos">
+      {% if request.GET.rental_page %}<input type="hidden" name="rental_page" value="{{ request.GET.rental_page }}">{% endif %}
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" {% if product.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
+      </div>
+    </form>
+  </td>
+  <td class="text-end" style="min-width:100px;">
+    <div class="row-actions d-inline-flex">
+      <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
+      <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
+      <button type="button"
+              class="btn btn-light btn-sm inv-duplicate-product"
+              title="Duplicar"
+              data-duplicate-url="{% url 'store:inventory_duplicate' product.id %}">
+        <i class="bi bi-copy"></i>
+      </button>
+      <button type="button"
+              class="btn btn-light btn-sm text-danger"
+              title="Eliminar"
+              data-bs-toggle="modal"
+              data-bs-target="#invDeleteProductModal"
+              data-delete-url="{% url 'store:inventory_delete' product.id %}"
+              data-product-id="{{ product.id }}"
+              data-product-name="{{ product.name }}">
+        <i class="bi bi-trash"></i>
+      </button>
+    </div>
+  </td>
+</tr>

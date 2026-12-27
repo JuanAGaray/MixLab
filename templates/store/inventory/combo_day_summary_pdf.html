@@ -174,7 +174,7 @@
         <span class="time">
           {% if ev.event_time %}{{ ev.event_time|time:"H:i" }}{% else %}Sin hora{% endif %}
         </span>
-        &nbsp;·&nbsp; {{ ev.client_name }}
+        &nbsp;·&nbsp; {{ ev.client_name }}{% if ev.span_label %} · {{ ev.span_label }}{% endif %}
         &nbsp;·&nbsp; {{ ev.status_display }}
         {% if ev.quotation_id %}
           &nbsp;·&nbsp; COT-{{ ev.quotation_id }}

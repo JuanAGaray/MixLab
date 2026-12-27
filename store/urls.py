@@ -1,6 +1,7 @@
 from django.urls import path
-from . import event_supply, inbox_views
+from . import event_supply, inbox_views, new_lead_voice
 from . import views
+from . import youtube_views
 from . import managers_views
 from . import service_review_views
 from . import flow_diagram_views
@@ -10,6 +11,9 @@ app_name = 'store'
 
 urlpatterns = [
     path('', views.home, name='home'),
+    path('videos/juan/', youtube_views.youtube_videos, name='youtube_videos'),
+    path('videos/juan/estado/', youtube_views.youtube_video_estado, name='youtube_video_estado'),
+    path('videos/juan/hecho/', youtube_views.youtube_escena_hecho, name='youtube_escena_hecho'),
     path('about/', views.about, name='about'),
     path('privacy/', views.privacy_policy, name='privacy_policy'),
     path('normatividad/', views.normatividad, name='normatividad'),
@@ -108,12 +112,34 @@ urlpatterns = [
     # MixLab Managers — ejecución y productividad
     path('inventory/inbox/', inbox_views.inbox, name='inbox'),
     path('inventory/inbox/aviso/', inbox_views.inbox_notify, name='inbox_notify'),
+    path('inventory/inbox/gowa/', inbox_views.inbox_gowa_webhook, name='inbox_gowa_webhook'),
+    path('inventory/inbox/eventos/', inbox_views.inbox_events, name='inbox_events'),
     path('inventory/inbox/novedades/', inbox_views.inbox_updates, name='inbox_updates'),
     path('inventory/inbox/archivo/<int:message_id>/', inbox_views.inbox_file, name='inbox_file'),
+    path('inventory/inbox/chats/', inbox_views.inbox_chats, name='inbox_chats'),
+    path('inventory/inbox/hilos/', inbox_views.inbox_threads, name='inbox_threads'),
+    path('inventory/inbox/predeterminados/', inbox_views.inbox_presets, name='inbox_presets'),
+    path('inventory/inbox/predeterminados/guardar/', inbox_views.inbox_preset_save, name='inbox_preset_save'),
+    path('inventory/inbox/predeterminados/<int:preset_id>/borrar/', inbox_views.inbox_preset_delete, name='inbox_preset_delete'),
+    path('inventory/inbox/predeterminados/<int:preset_id>/imagen/', inbox_views.inbox_preset_image, name='inbox_preset_image'),
+    path('inventory/inbox/predeterminados/tarjeta/<int:image_id>/', inbox_views.inbox_preset_card_image, name='inbox_preset_card_image'),
+    path(
+        'inventory/inbox/<int:conversation_id>/predeterminado/<int:preset_id>/',
+        inbox_views.inbox_preset_send,
+        name='inbox_preset_send',
+    ),
     path('inventory/inbox/<int:conversation_id>/', inbox_views.inbox, name='inbox_conversation'),
     path('inventory/inbox/<int:conversation_id>/contacto/', inbox_views.inbox_save_customer, name='inbox_save_customer'),
+    path('inventory/inbox/<int:conversation_id>/relacionadas/', inbox_views.inbox_related, name='inbox_related'),
+    path('inventory/inbox/<int:conversation_id>/asociar/', inbox_views.inbox_associate, name='inbox_associate'),
     path('inventory/inbox/<int:conversation_id>/grupo/', inbox_views.inbox_save_group, name='inbox_save_group'),
     path('inventory/inbox/<int:conversation_id>/workflow/', inbox_views.inbox_assign_workflow, name='inbox_assign_workflow'),
+    path('inventory/inbox/<int:conversation_id>/enviar/', inbox_views.inbox_send, name='inbox_send'),
+    path(
+        'inventory/inbox/<int:conversation_id>/medio/<str:message_id>/',
+        inbox_views.inbox_media,
+        name='inbox_media',
+    ),
 
     path('managers/', managers_views.managers_dashboard, name='managers_dashboard'),
     path('managers/decision/add/', managers_views.managers_decision_add, name='managers_decision_add'),
@@ -215,6 +241,7 @@ urlpatterns = [
     path('inventory/maquinas/', event_supply.machine_city_stock, name='machine_city_stock'),
     path('inventory/n8n/paquetes/', event_supply.n8n_event_packages, name='n8n_event_packages'),
     path('inventory/n8n/disponibilidad/', event_supply.n8n_machine_availability, name='n8n_machine_availability'),
+    path('inventory/n8n/respuesta-voz/', new_lead_voice.n8n_new_lead_voice, name='n8n_new_lead_voice'),
     path('inventory/combos/create/', views.inventory_combo_create, name='inventory_combo_create'),
     path('inventory/combos/', views.inventory_combo_metrics, name='inventory_combo_metrics'),
     path(

@@ -389,7 +389,7 @@
         <td>
           {% if event_date %}
           <font class="meta-label">Fecha del evento</font><br>
-          <font class="meta-value">{{ event_date|date:"d/m/Y" }}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}</font>
+          <font class="meta-value">{{ event_date|date:"d/m/Y" }}{% if event_end_date %} – {{ event_end_date|date:"d/m/Y" }}{% endif %}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}</font>
           {% else %}
           <font class="meta-label">{% if is_factura %}Vence{% else %}Vigencia hasta{% endif %}</font><br>
           <font class="meta-value">{{ expires_at|date:"d/m/Y" }}</font>
@@ -423,7 +423,7 @@
       <tr>
         <td class="party-bot" colspan="2">
           <font class="event-label">Evento</font>
-          {% if event_date %}{{ event_date|date:"d/m/Y" }}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}{% endif %}
+          {% if event_date %}{{ event_date|date:"d/m/Y" }}{% if event_end_date %} – {{ event_end_date|date:"d/m/Y" }}{% endif %}{% if event_time %} · {{ event_time|time:"H:i" }}{% endif %}{% endif %}
           {% if event_location %}{% if event_date %} <span class="event-sep">·</span> {% endif %}<span class="event-muted">{{ event_location }}</span>{% endif %}
           {% if bill_city or bill_departamento %}{% if event_date or event_location %} <span class="event-sep">·</span> {% endif %}{{ bill_city }}{% if bill_city and bill_departamento %}, {% endif %}{{ bill_departamento }}{% endif %}
         </td>
@@ -508,7 +508,7 @@
               <td class="value">{{ total_base|pesos_colombianos }}</td>
             </tr>
             <tr>
-              <td class="label">IVA / impuestos</td>
+              <td class="label">IVA 19%</td>
               <td class="value">{{ total_iva|pesos_colombianos }}</td>
             </tr>
             {% else %}
@@ -519,7 +519,7 @@
             {% endif %}
             <tr class="total-row">
               <td class="label" bgcolor="#F3F4F6">Total</td>
-              <td class="value" bgcolor="#F3F4F6">{{ quote.total|pesos_colombianos }}</td>
+              <td class="value" bgcolor="#F3F4F6">{{ pdf_total|default:quote.total|pesos_colombianos }}</td>
             </tr>
           </table>
         </td>
@@ -540,8 +540,8 @@
       Referencia COT-{{ quote.id }}.
       {% else %}
       Esta cotización es un documento informativo y no constituye factura electrónica.
-      {% if show_iva %}Los valores muestran base e IVA; el total ya incluye IVA.{% else %}Este documento no incluye IVA. Este formato no desglosa IVA por línea; la factura se emitirá conforme a la normatividad vigente.{% endif %}
-      Toda retención e impuesto aplicable será un cargo adicional a cargo de la empresa cliente; el total cotizado es el monto a consignar a MIXLAB.
+      {% if show_iva %}El valor cotizado es el servicio. El IVA (19%) es un valor agregado y ya está sumado en el total. El total con IVA es el monto a consignar a MIXLAB.{% else %}Este documento no incluye IVA. El total es el valor del servicio cotizado y es el monto a consignar a MIXLAB.{% endif %}
+      Toda retención aplicable será un cargo adicional a cargo de la empresa cliente.
       Vigencia: 1 día desde la emisión. Precios sujetos a disponibilidad.
       {% endif %}
     </p>

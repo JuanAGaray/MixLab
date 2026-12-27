@@ -11,6 +11,7 @@ from datetime import datetime as _dt
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -73,6 +74,7 @@ def _ensure_review(quote: Quotation) -> QuotationServiceReview:
 
 
 @staff_member_required
+@xframe_options_sameorigin
 def quotation_review_manage(request, quotation_id):
     """Staff: generar enlace + código y enviar reseña por WhatsApp."""
     q = get_object_or_404(

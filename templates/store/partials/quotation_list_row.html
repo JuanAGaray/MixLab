@@ -50,6 +50,10 @@
       <div>Abonado: <span class="paid">{{ q.list_amount_paid|default_if_none:q.amount_paid|pesos_colombianos }}</span></div>
       <div>Saldo: <span class="due">{{ q.list_remaining_balance|default_if_none:q.remaining_balance|pesos_colombianos }}</span></div>
     </div>
+    {% elif q.written_off_amount %}
+    <div class="partial-meta">
+      <div>Perdido: <span class="due">{{ q.written_off_amount|pesos_colombianos }}</span></div>
+    </div>
     {% endif %}
   </td>
   <td class="text-end col-actions">
@@ -80,7 +84,7 @@
         {% if q.display_client_phone or q.client_phone %}
         <li><hr class="dropdown-divider"></li>
         <li>
-          <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=q.id %}" class="js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…">
+          <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=q.id %}" class="js-wa-ask-iva js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…" data-quote-total="{{ q.total|floatformat:2|default:'0' }}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit" class="dropdown-item">

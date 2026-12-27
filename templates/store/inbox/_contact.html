@@ -38,6 +38,13 @@
   <div class="ib-fact"><span>Oportunidades</span>{{ selected.customer.total_opportunities }}</div>
   <div class="ib-fact"><span>Primera vez</span>{{ selected.customer.first_seen_at|date:"d M Y"|default:"—" }}</div>
   <div class="ib-fact"><span>Última vez</span>{{ selected.customer.last_seen_at|date:"d M Y"|default:"—" }}</div>
+  <div class="ib-fact"><span>Estado</span>{% if selected.registered %}Cliente registrado{% else %}Nuevo lead{% endif %}</div>
+  <div class="ib-fact"><span>Correo</span>{{ selected.contact_email|default:"—" }}</div>
+  <div class="ib-fact"><span>Dirección</span>{{ selected.contact_address|default:"—" }}</div>
+</div>
+<div class="ib-related">
+  <button type="button" class="ib-save" data-ib-find-quotes data-url="{% url 'store:inbox_related' selected.id %}">Buscar cotizaciones</button>
+  <div class="ib-related-results" data-ib-related-results hidden></div>
 </div>
 <form method="post" action="{% url 'store:inbox_save_customer' selected.id %}" class="ib-panel" data-ib-contact-form>
   {% csrf_token %}

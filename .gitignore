@@ -134,6 +134,7 @@ celerybeat.pid
 
 # Environments
 .env
+.elevenlabs_agent_id
 .venv
 env/
 venv/

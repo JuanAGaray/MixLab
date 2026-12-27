@@ -906,6 +906,7 @@ class Quotation(models.Model):
         ('aceptado', 'Aceptado'),
         ('esperando_pago', 'Esperando pago'),
         ('pago_parcial', 'Pago parcial'),
+        ('saldo_perdido', 'Saldo perdido'),
         ('pago_recibido', 'Pago recibido'),
         ('enviado', 'Enviado'),
         ('recibido', 'Recibido'),
@@ -983,6 +984,30 @@ class Quotation(models.Model):
         verbose_name='Stock descontado',
         help_text='Indica si el inventario de esta cotización ya fue restado.',
     )
+    written_off_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        db_default=Decimal('0.00'),
+        verbose_name='Saldo perdido',
+        help_text='Saldo que no se va a cobrar (cliente no pagó). No cuenta como ingreso.',
+    )
+    written_off_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        db_default='',
+        verbose_name='Motivo del saldo perdido',
+    )
+    written_off_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha saldo perdido')
+    written_off_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='quotations_written_off',
+        verbose_name='Saldo perdido por',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -994,6 +1019,13 @@ class Quotation(models.Model):
 
     def __str__(self):
         return f'Cotización #{self.id}'
+
+    def save(self, *args, **kwargs):
+        if self.written_off_amount is None:
+            self.written_off_amount = Decimal('0.00')
+        if self.written_off_reason is None:
+            self.written_off_reason = ''
+        super().save(*args, **kwargs)
 
     @property
     def has_rental_items(self) -> bool:
@@ -1031,10 +1063,16 @@ class Quotation(models.Model):
                 self.quotation_status = 'cerrada'
                 update_fields.append('quotation_status')
         elif paid > 0:
-            self.order_status = 'pago_parcial'
+            written = Decimal(str(self.written_off_amount or 0))
+            if written > 0 and (paid + written) >= total:
+                self.order_status = 'saldo_perdido'
+            else:
+                self.order_status = 'pago_parcial'
             self.partial_payment_amount = paid
         else:
             self.partial_payment_amount = None
+            if Decimal(str(self.written_off_amount or 0)) > 0 and Decimal(str(self.written_off_amount or 0)) >= total:
+                self.order_status = 'saldo_perdido'
 
         if save:
             self.save(update_fields=list(dict.fromkeys(update_fields)))
@@ -1042,11 +1080,65 @@ class Quotation(models.Model):
 
     @property
     def remaining_balance(self) -> Decimal:
-        """Saldo pendiente por pagar."""
+        """Saldo pendiente por pagar, descontando lo marcado como perdido."""
         total = Decimal(str(self.total or 0))
         paid = self.amount_paid
-        remaining = total - paid
+        written = Decimal(str(self.written_off_amount or 0))
+        remaining = total - paid - written
         return remaining if remaining > 0 else Decimal('0.00')
+
+    def mark_balance_lost(self, *, amount=None, reason='', user=None):
+        """Da por perdido el saldo pendiente (no suma a lo cobrado)."""
+        remaining = self.remaining_balance
+        if remaining <= 0:
+            return Decimal('0.00')
+        write_amount = remaining if amount is None else Decimal(str(amount))
+        if write_amount <= 0:
+            return Decimal('0.00')
+        if write_amount > remaining:
+            write_amount = remaining
+        current = Decimal(str(self.written_off_amount or 0))
+        self.written_off_amount = current + write_amount
+        self.written_off_reason = (reason or '').strip()[:255]
+        self.written_off_at = timezone.now()
+        self.written_off_by = user
+        if self.remaining_balance <= 0:
+            self.order_status = 'saldo_perdido'
+            if self.quotation_status != 'cerrada':
+                self.quotation_status = 'cerrada'
+        self.save(update_fields=[
+            'written_off_amount', 'written_off_reason', 'written_off_at', 'written_off_by',
+            'order_status', 'quotation_status', 'updated_at',
+        ])
+        return write_amount
+
+    def clear_balance_lost(self):
+        """Revierte el saldo marcado como perdido."""
+        paid = Decimal('0.00')
+        try:
+            for pay in self.payments.all():
+                paid += Decimal(str(pay.amount or 0))
+        except Exception:
+            paid = Decimal('0.00')
+        if paid <= 0 and self.partial_payment_amount:
+            paid = Decimal(str(self.partial_payment_amount))
+        self.written_off_amount = Decimal('0.00')
+        self.written_off_reason = ''
+        self.written_off_at = None
+        self.written_off_by = None
+        if paid > 0:
+            self.order_status = 'pago_parcial'
+            self.partial_payment_amount = paid
+        elif self.order_status == 'saldo_perdido':
+            self.order_status = 'esperando_pago'
+        if self.quotation_status == 'cerrada' and self.order_status not in (
+            'pago_recibido', 'enviado', 'recibido', 'modificado_y_enviado',
+        ):
+            self.quotation_status = 'enviada'
+        self.save(update_fields=[
+            'written_off_amount', 'written_off_reason', 'written_off_at', 'written_off_by',
+            'order_status', 'quotation_status', 'partial_payment_amount', 'updated_at',
+        ])
 
     def _linked_client_profile(self):
         """Perfil del cliente existente vinculado, si existe."""
@@ -1233,12 +1325,12 @@ class QuotationItem(models.Model):
     quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name='items', verbose_name='Cotización')
     product = models.ForeignKey(
         Product,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name='quotation_items',
         verbose_name='Producto',
-        help_text='Vacío si es un extra / línea personalizada (p. ej. combo o complemento).',
+        help_text='Vacío si es un extra / línea personalizada, o si el producto se eliminó del inventario.',
     )
     custom_name = models.CharField(
         max_length=200,
@@ -1462,6 +1554,12 @@ class ComboBooking(models.Model):
     client_city = models.CharField(max_length=100, blank=True, default='', verbose_name='Ciudad')
 
     event_date = models.DateField(verbose_name='Fecha del evento')
+    event_end_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Fecha final del evento',
+        help_text='Vacío si el evento es de un solo día.',
+    )
     event_time = models.TimeField(null=True, blank=True, verbose_name='Hora del evento')
     location_text = models.CharField(
         max_length=500,
@@ -1513,6 +1611,72 @@ class ComboBooking(models.Model):
 
     def __str__(self):
         return f'{self.combo.name} · {self.client_name or "Cliente"} · {self.event_date}'
+
+    def save(self, *args, **kwargs):
+        if self.event_date and self.event_end_date and self.event_end_date <= self.event_date:
+            self.event_end_date = None
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = list(update_fields) + (
+                    ['event_end_date'] if 'event_end_date' not in update_fields else []
+                )
+        super().save(*args, **kwargs)
+
+    @property
+    def last_event_date(self):
+        if self.event_date and self.event_end_date and self.event_end_date > self.event_date:
+            return self.event_end_date
+        return self.event_date
+
+    @property
+    def spans_multiple_days(self) -> bool:
+        last = self.last_event_date
+        return bool(self.event_date and last and last > self.event_date)
+
+    @property
+    def event_day_count(self) -> int:
+        if not self.event_date or not self.last_event_date:
+            return 0
+        return (self.last_event_date - self.event_date).days + 1
+
+    def covers_date(self, day) -> bool:
+        if not day or not self.event_date or not self.last_event_date:
+            return False
+        return self.event_date <= day <= self.last_event_date
+
+    def iter_event_dates(self, start=None, end=None):
+        from datetime import timedelta
+
+        first = self.event_date
+        last = self.last_event_date
+        if not first or not last:
+            return
+        if start and first < start:
+            first = start
+        if end and last > end:
+            last = end
+        if first > last:
+            return
+        day = first
+        while day <= last:
+            yield day
+            day += timedelta(days=1)
+
+    def event_date_label(self) -> str:
+        if not self.event_date:
+            return ''
+        if self.spans_multiple_days:
+            return (
+                f'{self.event_date.strftime("%d/%m/%Y")} – '
+                f'{self.last_event_date.strftime("%d/%m/%Y")}'
+            )
+        return self.event_date.strftime('%d/%m/%Y')
+
+    def span_label_for(self, day) -> str:
+        if not self.spans_multiple_days or not day or not self.covers_date(day):
+            return ''
+        index = (day - self.event_date).days + 1
+        return f'Día {index}/{self.event_day_count}'
 
     @property
     def extras_total(self) -> Decimal:
@@ -2391,6 +2555,20 @@ class SiteSettings(models.Model):
         default='573128104046',
         verbose_name='WhatsApp (celular o usuario)',
         help_text='Celular con código de país (573045379501) o usuario (@usuario). Se usa en el botón flotante y wa.me.',
+    )
+    transporter_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Nombre del transportista',
+        help_text='Se usa al enviar la ruta del día por WhatsApp.',
+    )
+    transporter_whatsapp = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        verbose_name='WhatsApp del transportista',
+        help_text='Celular con código de país (573001112233) o usuario (@usuario).',
     )
     wa_n8n_webhook_url = models.URLField(
         blank=True,
@@ -3527,6 +3705,9 @@ from store.dian.models import (  # noqa: E402, F401
 # MixLab Managers — ejecución y productividad
 from store.inbox_models import (  # noqa: E402, F401
     InboxAlert,
+    InboxContactRegistration,
+    InboxPreset,
+    InboxPresetImage,
     N8nConversation,
     N8nConversationAnalysis,
     N8nCustomer,

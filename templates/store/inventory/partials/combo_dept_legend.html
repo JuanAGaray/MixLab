@@ -1,7 +1,14 @@
-{% if dept_legend_items %}
 <div class="combo-dept-legend">
   <div class="combo-dept-legend-title">Color por departamento</div>
   <div class="combo-dept-legend-list">
+    <span class="combo-dept-legend-item" title="Evento con saldo sin pagar">
+      <span class="combo-dept-swatch combo-balance-swatch"></span>
+      Saldo pendiente
+    </span>
+    <span class="combo-dept-legend-item" title="Evento ya pagado">
+      <span class="combo-dept-swatch combo-paid-swatch"></span>
+      Pagado
+    </span>
     {% for item in dept_legend_items %}
     <span class="combo-dept-legend-item" title="{{ item.name }}">
       <span class="combo-dept-swatch" style="background:{{ item.color }}"></span>
@@ -10,4 +17,3 @@
     {% endfor %}
   </div>
 </div>
-{% endif %}

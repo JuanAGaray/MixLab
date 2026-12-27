@@ -338,13 +338,14 @@
   {% include "store/partials/quotation_list_section_shell.html" with section_id="pendientes" section_key="pending" kicker="Pendientes" title="Confirmadas · faltan por pago" badge_class="text-bg-warning" total_class="is-pending" total_label="Total pendiente" %}
   {% include "store/partials/quotation_list_section_shell.html" with section_id="parciales" section_key="partial" kicker="Abonos" title="Pagos parciales" badge_class="text-bg-info" is_partial=1 %}
   {% include "store/partials/quotation_list_section_shell.html" with section_id="pagadas" section_key="paid" kicker="Cerradas" title="Pago recibido" badge_class="text-bg-success" total_class="is-paid" total_label="Total cancelado" %}
-  {% include "store/partials/quotation_list_section_shell.html" with section_id="otras" section_key="other" kicker="Otras" title="Sin respuesta / rechazadas" badge_class="text-bg-secondary" total_class="" total_label="Total" initially_hidden=1 %}
+  {% include "store/partials/quotation_list_section_shell.html" with section_id="otras" section_key="other" kicker="Otras" title="Sin respuesta / rechazadas / saldo perdido" badge_class="text-bg-secondary" total_class="" total_label="Total" initially_hidden=1 %}
 </div>
 
 <div id="qd-wa-toast" class="qd-wa-toast" role="status" aria-live="polite" hidden>
   <span class="qd-wa-toast-spin spinner-border spinner-border-sm" aria-hidden="true"></span>
   <span class="qd-wa-toast-text">Enviando…</span>
 </div>
+{% include "store/partials/quotation_wa_iva_modal.html" %}
 <style>
   .qd-wa-toast {
     position: fixed;

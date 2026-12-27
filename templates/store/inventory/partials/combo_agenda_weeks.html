@@ -5,15 +5,16 @@
       <div class="small mb-2">
         <div class="fw-semibold">{{ row.date|date:"d/m/Y" }}</div>
         {% for b in row.bookings %}
-        <div class="d-flex align-items-start gap-1 {% if row.date < today %}combo-week-past{% else %}text-muted{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}">
+        <div class="d-flex align-items-start gap-1 combo-week-row {% if b.has_balance %}has-balance{% else %}combo-week-paid{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}" style="--dept-color:{{ b.dept_color|default:'#64748b' }}">
           {% if b.needs_confirm %}<i class="bi bi-exclamation-triangle-fill text-danger" title="Por confirmar, sin abono"></i>{% endif %}
           <span class="combo-dept-dot mt-1" style="background:{{ b.dept_color|default:'#64748b' }}"
                 title="{{ b.dept_name|default:'Sin departamento' }}"></span>
           <div>
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline {% if row.date < today %}text-secondary{% endif %}"
-                    data-booking-id="{{ b.id }}">
-              {% if b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
-              {{ b.client_name|default:"Cliente" }}
+                    data-booking-id="{{ b.id }}"
+                    data-agenda-day="{{ row.date|date:'Y-m-d' }}">
+              {% if b.span_continues %}Continúa · {% elif b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
+              {{ b.client_name|default:"Cliente" }}{% if b.span_label %} · {{ b.span_label }}{% endif %}
             </button>
             {% if b.location_text %} · {{ b.location_text|truncatechars:36 }}{% endif %}
             {% if b.dept_name %}
@@ -45,15 +46,16 @@
       <div class="small mb-2">
         <div class="fw-semibold">{{ row.date|date:"d/m/Y" }}</div>
         {% for b in row.bookings %}
-        <div class="d-flex align-items-start gap-1 {% if row.date < today %}combo-week-past{% else %}text-muted{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}">
+        <div class="d-flex align-items-start gap-1 combo-week-row {% if b.has_balance %}has-balance{% else %}combo-week-paid{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}" style="--dept-color:{{ b.dept_color|default:'#64748b' }}">
           {% if b.needs_confirm %}<i class="bi bi-exclamation-triangle-fill text-danger" title="Por confirmar, sin abono"></i>{% endif %}
           <span class="combo-dept-dot mt-1" style="background:{{ b.dept_color|default:'#64748b' }}"
                 title="{{ b.dept_name|default:'Sin departamento' }}"></span>
           <div>
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline {% if row.date < today %}text-secondary{% endif %}"
-                    data-booking-id="{{ b.id }}">
-              {% if b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
-              {{ b.client_name|default:"Cliente" }}
+                    data-booking-id="{{ b.id }}"
+                    data-agenda-day="{{ row.date|date:'Y-m-d' }}">
+              {% if b.span_continues %}Continúa · {% elif b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
+              {{ b.client_name|default:"Cliente" }}{% if b.span_label %} · {{ b.span_label }}{% endif %}
             </button>
             {% if b.location_text %} · {{ b.location_text|truncatechars:36 }}{% endif %}
             {% if b.dept_name %}
@@ -86,15 +88,16 @@
       <div class="small mb-2">
         <div class="fw-semibold">{{ row.date|date:"d/m/Y" }}</div>
         {% for b in row.bookings %}
-        <div class="d-flex align-items-start gap-1 {% if row.date < today %}combo-week-past{% else %}text-muted{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}">
+        <div class="d-flex align-items-start gap-1 combo-week-row {% if b.has_balance %}has-balance{% else %}combo-week-paid{% endif %}{% if b.needs_confirm %} needs-confirm{% endif %}" style="--dept-color:{{ b.dept_color|default:'#64748b' }}">
           {% if b.needs_confirm %}<i class="bi bi-exclamation-triangle-fill text-danger" title="Por confirmar, sin abono"></i>{% endif %}
           <span class="combo-dept-dot mt-1" style="background:{{ b.dept_color|default:'#64748b' }}"
                 title="{{ b.dept_name|default:'Sin departamento' }}"></span>
           <div>
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline {% if row.date < today %}text-secondary{% endif %}"
-                    data-booking-id="{{ b.id }}">
-              {% if b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
-              {{ b.client_name|default:"Cliente" }}
+                    data-booking-id="{{ b.id }}"
+                    data-agenda-day="{{ row.date|date:'Y-m-d' }}">
+              {% if b.span_continues %}Continúa · {% elif b.event_time %}{{ b.event_time|time:"H:i" }} · {% endif %}
+              {{ b.client_name|default:"Cliente" }}{% if b.span_label %} · {{ b.span_label }}{% endif %}
             </button>
             {% if b.location_text %} · {{ b.location_text|truncatechars:36 }}{% endif %}
             {% if b.dept_name %}

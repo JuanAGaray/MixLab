@@ -501,12 +501,18 @@
                                 </p>
                                 <div id="quote-schedule-fields" class="mt-3{% if not schedule_defaults.enabled %} d-none{% endif %}">
                                   <div class="row g-3">
-                                    <div class="col-sm-6">
-                                      <label class="form-label fw-semibold" for="event_date">Fecha del evento *</label>
+                                    <div class="col-sm-4">
+                                      <label class="form-label fw-semibold" for="event_date">Fecha de inicio *</label>
                                       <input type="date" class="form-control" id="event_date" name="event_date"
                                              value="{{ schedule_defaults.event_date }}">
                                     </div>
-                                    <div class="col-sm-6">
+                                    <div class="col-sm-4">
+                                      <label class="form-label fw-semibold" for="event_end_date">Fecha final</label>
+                                      <input type="date" class="form-control" id="event_end_date" name="event_end_date"
+                                             value="{{ schedule_defaults.event_end_date }}">
+                                      <div class="form-text">Si dura varios días. Vacía si es un solo día.</div>
+                                    </div>
+                                    <div class="col-sm-4">
                                       <label class="form-label fw-semibold" for="event_time">Hora de inicio</label>
                                       <input type="time" class="form-control" id="event_time" name="event_time"
                                              value="{{ schedule_defaults.event_time }}">
@@ -555,7 +561,7 @@
                     <hr>
                     <p class="small text-muted mb-0">
                         <i class="bi bi-info-circle me-1"></i>
-                        Todos los precios incluyen IVA.
+                        El total es el valor del servicio. El IVA se agrega solo si el PDF se envía con IVA.
                     </p>
                 </div>
             </div>
@@ -1185,7 +1191,20 @@ document.addEventListener('DOMContentLoaded', function() {
   const scheduleFields = document.getElementById('quote-schedule-fields');
   const submitBtn = document.getElementById('quote-submit-btn');
   const eventDate = document.getElementById('event_date');
+  const eventEndDate = document.getElementById('event_end_date');
   const locationText = document.getElementById('location_text');
+
+  function syncEventEndMin() {
+    if (!eventDate || !eventEndDate) return;
+    eventEndDate.min = eventDate.value || '';
+    if (eventEndDate.value && eventDate.value && eventEndDate.value < eventDate.value) {
+      eventEndDate.value = eventDate.value;
+    }
+  }
+  if (eventDate) {
+    eventDate.addEventListener('change', syncEventEndMin);
+    syncEventEndMin();
+  }
 
   function syncScheduleUi() {
     const on = !!(scheduleToggle && scheduleToggle.checked);

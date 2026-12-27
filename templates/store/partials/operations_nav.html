@@ -1,0 +1,115 @@
+{% with current=request.resolver_match.url_name prefix=nav_prefix|default:"ops" %}
+<div class="ops-nav-group" data-nav-group="inicio">
+  <button type="button" class="ops-nav-label" aria-expanded="true" aria-controls="{{ prefix }}-nav-inicio" title="Inicio">
+    <i class="bi bi-grid-1x2 ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Inicio</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-inicio">
+    <a class="{% if current == 'managers_dashboard' or current == 'managers_activities' or current == 'managers_results' or current == 'managers_admin' or current == 'managers_activity_detail' %}active{% endif %}" href="{% url 'store:managers_dashboard' %}">
+      <i class="bi bi-grid-1x2"></i><span>Panel diario</span>
+    </a>
+  </div>
+</div>
+
+<div class="ops-nav-group" data-nav-group="comercial">
+  <button type="button" class="ops-nav-label" aria-expanded="false" aria-controls="{{ prefix }}-nav-comercial" title="Comercial">
+    <i class="bi bi-briefcase ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Comercial</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-comercial">
+    <a class="{% if 'inbox' in current %}active{% endif %}" href="{% url 'store:inbox' %}">
+      <i class="bi bi-chat-dots"></i><span>Inbox</span>
+    </a>
+    <a class="{% if 'quotation' in current %}active{% endif %}" href="{% url 'store:quotation_list' %}">
+      <i class="bi bi-file-earmark-text"></i><span>Cotizaciones</span>
+    </a>
+    <a class="{% if 'client_' in current %}active{% endif %}" href="{% url 'store:client_list' %}">
+      <i class="bi bi-people"></i><span>Clientes</span>
+    </a>
+    <a class="{% if current == 'event_leads_list' %}active{% endif %}" href="{% url 'store:event_leads_list' %}">
+      <i class="bi bi-calendar-heart"></i><span>Leads de eventos</span>
+    </a>
+  </div>
+</div>
+
+<div class="ops-nav-group" data-nav-group="operacion">
+  <button type="button" class="ops-nav-label" aria-expanded="false" aria-controls="{{ prefix }}-nav-operacion" title="Operación">
+    <i class="bi bi-calendar2-event ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Operación</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-operacion">
+    <a class="{% if current == 'inventory_dashboard' or current == 'inventory_list' or current == 'inventory_create' or current == 'inventory_detail' or current == 'inventory_edit' %}active{% endif %}" href="{% url 'store:inventory_dashboard' %}">
+      <i class="bi bi-bag-check"></i><span>Inventario</span>
+    </a>
+    <a class="{% if current == 'inventory_equipment' %}active{% endif %}" href="{% url 'store:inventory_equipment' %}">
+      <i class="bi bi-tools"></i><span>Equipos individuales</span>
+    </a>
+    <a class="{% if current == 'event_portfolio_agenda' or 'combo' in current or current == 'inventory_packages' %}active{% endif %}" href="{% url 'store:event_portfolio_agenda' %}">
+      <i class="bi bi-calendar2-event"></i><span>Paquete de Eventos</span>
+    </a>
+    <a class="{% if current == 'machine_city_stock' %}active{% endif %}" href="{% url 'store:machine_city_stock' %}">
+      <i class="bi bi-geo-alt"></i><span>Máquinas</span>
+    </a>
+  </div>
+</div>
+
+<div class="ops-nav-group" data-nav-group="produccion">
+  <button type="button" class="ops-nav-label" aria-expanded="false" aria-controls="{{ prefix }}-nav-produccion" title="Producción">
+    <i class="bi bi-droplet-half ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Producción</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-produccion">
+    <a class="{% if current == 'dashboard' and request.resolver_match.app_name == 'production' %}active{% endif %}" href="{% url 'production:dashboard' %}">
+      <i class="bi bi-speedometer2"></i><span>Panel producción</span>
+    </a>
+    <a class="{% if 'formula' in current %}active{% endif %}" href="{% url 'production:formula_list' %}">
+      <i class="bi bi-journal-richtext"></i><span>Formulaciones</span>
+    </a>
+    <a class="{% if current == 'prep_home' or current == 'prep_wizard' or current == 'prep_finish' or current == 'order_list' or current == 'order_detail' %}active{% endif %}" href="{% url 'production:prep_home' %}">
+      <i class="bi bi-droplet-half"></i><span>Preparaciones</span>
+    </a>
+    <a class="{% if 'material' in current or current == 'purchase_create' or current == 'adjustment_create' or current == 'movement_list' or current == 'supplier_list' or current == 'supplier_create' %}active{% endif %}" href="{% url 'production:material_list' %}">
+      <i class="bi bi-box-seam"></i><span>Insumos</span>
+    </a>
+  </div>
+</div>
+
+<div class="ops-nav-group" data-nav-group="control">
+  <button type="button" class="ops-nav-label" aria-expanded="false" aria-controls="{{ prefix }}-nav-control" title="Control">
+    <i class="bi bi-graph-up-arrow ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Control</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-control">
+    <a class="{% if current == 'sales_list' %}active{% endif %}" href="{% url 'store:sales_list' %}">
+      <i class="bi bi-graph-up-arrow"></i><span>Ventas</span>
+    </a>
+    <a class="{% if 'finance' in current %}active{% endif %}" href="{% url 'store:finance_list' %}">
+      <i class="bi bi-cash-stack"></i><span>Finanzas</span>
+    </a>
+    <a class="{% if 'staff_user' in current %}active{% endif %}" href="{% url 'store:staff_user_list' %}">
+      <i class="bi bi-person-badge"></i><span>Personal</span>
+    </a>
+  </div>
+</div>
+
+<div class="ops-nav-group" data-nav-group="configuracion">
+  <button type="button" class="ops-nav-label" aria-expanded="false" aria-controls="{{ prefix }}-nav-configuracion" title="Configuración">
+    <i class="bi bi-gear ops-nav-group-icon" aria-hidden="true"></i>
+    <span>Configuración</span>
+    <i class="bi bi-chevron-down ops-nav-chevron" aria-hidden="true"></i>
+  </button>
+  <div class="ops-nav-group-items" id="{{ prefix }}-nav-configuracion">
+    <a class="{% if current == 'site_views_hub' or current == 'portfolio_manage' or current == 'prep_manage' or current == 'advisor_invite_list' or 'flow_diagram' in current %}active{% endif %}" href="{% url 'store:site_views_hub' %}">
+      <i class="bi bi-layout-text-window-reverse"></i><span>Views</span>
+    </a>
+    <a class="{% if current == 'site_settings_edit' or current == 'drinzz_contract_edit' %}active{% endif %}" href="{% url 'store:site_settings_edit' %}">
+      <i class="bi bi-gear"></i><span>Sitio</span>
+    </a>
+  </div>
+</div>
+{% endwith %}

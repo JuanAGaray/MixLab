@@ -1,0 +1,113 @@
+<div class="modal fade" id="waIvaModal" tabindex="-1" aria-labelledby="waIvaModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="waIvaModalLabel">Enviar cotización por WhatsApp</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">¿El PDF va con IVA o sin IVA?</p>
+        <p class="small text-muted mb-3">
+          El valor cotizado es el servicio. El IVA (19%) se agrega encima solo si eliges enviarlo con IVA.
+        </p>
+        <div class="d-grid gap-2">
+          <div class="d-flex justify-content-between small">
+            <span>Sin IVA</span>
+            <strong data-role="wa-iva-sin">—</strong>
+          </div>
+          <div class="d-flex justify-content-between small">
+            <span>Con IVA</span>
+            <strong data-role="wa-iva-con">—</strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-outline-success js-wa-iva-choice" data-iva="0">Enviar sin IVA</button>
+        <button type="button" class="btn btn-success js-wa-iva-choice" data-iva="1">Enviar con IVA</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var pendingForm = null;
+  var modalEl = document.getElementById('waIvaModal');
+  if (!modalEl) return;
+
+  function parseAmount(raw) {
+    var text = String(raw || '').trim().replace(/\s/g, '');
+    if (text.indexOf(',') >= 0 && text.indexOf('.') >= 0) {
+      text = text.replace(/\./g, '').replace(',', '.');
+    } else if (text.indexOf(',') >= 0) {
+      text = text.replace(',', '.');
+    }
+    var value = Number(text);
+    return isNaN(value) ? 0 : value;
+  }
+
+  function money(amount) {
+    var value = Math.round(parseAmount(amount));
+    return '$' + value.toLocaleString('es-CO');
+  }
+
+  function showModal() {
+    if (!window.bootstrap) return;
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+
+  function hideModal() {
+    if (!window.bootstrap) return;
+    var inst = window.bootstrap.Modal.getInstance(modalEl);
+    if (inst) inst.hide();
+  }
+
+  function fillTotals(form) {
+    var total = parseAmount(form.getAttribute('data-quote-total'));
+    var sin = modalEl.querySelector('[data-role="wa-iva-sin"]');
+    var con = modalEl.querySelector('[data-role="wa-iva-con"]');
+    if (sin) sin.textContent = money(total);
+    if (con) con.textContent = money(total * 1.19);
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target.closest('form.js-wa-ask-iva');
+    if (!form) return;
+    if (form.getAttribute('data-iva-ready') === '1') {
+      form.removeAttribute('data-iva-ready');
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    pendingForm = form;
+    fillTotals(form);
+    var otherId = form.getAttribute('data-wa-close-modal');
+    if (otherId && window.bootstrap) {
+      var other = document.getElementById(otherId);
+      if (other) {
+        var otherModal = window.bootstrap.Modal.getInstance(other);
+        if (otherModal) otherModal.hide();
+      }
+    }
+    showModal();
+  }, true);
+
+  modalEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.js-wa-iva-choice');
+    if (!btn || !pendingForm) return;
+    var input = pendingForm.querySelector('input[name="iva"]');
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'iva';
+      pendingForm.appendChild(input);
+    }
+    input.value = btn.getAttribute('data-iva') || '0';
+    pendingForm.setAttribute('data-iva-ready', '1');
+    hideModal();
+    if (typeof pendingForm.requestSubmit === 'function') pendingForm.requestSubmit();
+    else pendingForm.submit();
+    pendingForm = null;
+  });
+})();
+</script>

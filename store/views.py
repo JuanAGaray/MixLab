@@ -11,6 +11,7 @@ from django.utils.text import slugify
 from django.utils import timezone
 from django.contrib import messages
 import base64
+import colorsys
 import re
 from django.contrib.auth.decorators import login_required
 from django.contrib.admin.views.decorators import staff_member_required
@@ -66,7 +67,7 @@ from .cart_utils import (
     session_cart_key,
 )
 
-# IVA en Colombia (por defecto 19%). Los precios ya incluyen IVA en este proyecto.
+# IVA en Colombia (19%). El valor cotizado es el servicio; el IVA se agrega encima.
 IVA_RATE = Decimal('0.19')
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ def _stock_commit_statuses():
         'aceptado',
         'esperando_pago',
         'pago_parcial',
+        'saldo_perdido',
         'pago_recibido',
         'enviado',
         'recibido',
@@ -121,6 +123,67 @@ def get_event_portfolio_combo():
     )
 
 
+MAX_COMBO_EVENT_DAYS = 31
+_FECHA_EVENTO_NOTE_RE = re.compile(
+    r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?(?:\s+hasta\s+(\d{1,2}/\d{1,2}/\d{4}))?',
+    flags=re.IGNORECASE,
+)
+
+
+def _parse_event_end_date(raw, start):
+    """Fecha final opcional. Vacía o igual al inicio = evento de un día (None)."""
+    from datetime import datetime as _dt
+
+    raw = (raw or '').strip()
+    if not raw:
+        return None
+    try:
+        end = _dt.strptime(raw, '%Y-%m-%d').date()
+    except ValueError:
+        raise ValidationError('Fecha final del evento inválida.')
+    if end < start:
+        raise ValidationError('La fecha final no puede ser anterior al inicio del evento.')
+    if (end - start).days + 1 > MAX_COMBO_EVENT_DAYS:
+        raise ValidationError(f'Un evento puede durar máximo {MAX_COMBO_EVENT_DAYS} días.')
+    if end == start:
+        return None
+    return end
+
+
+def _format_event_when(event_date, event_end_date=None, event_time=None) -> str:
+    if not event_date:
+        return ''
+    text = event_date.strftime('%d/%m/%Y')
+    if event_end_date and event_end_date > event_date:
+        text = f'{text} – {event_end_date.strftime("%d/%m/%Y")}'
+    if event_time:
+        text = f'{text} {event_time.strftime("%H:%M")}'
+    return text
+
+
+def _combo_booking_covers_q(start, end=None):
+    """Eventos cuyo rango de fechas toca algún día entre start y end, inclusive."""
+    if end is None:
+        end = start
+    return Q(event_date__lte=end) & (
+        Q(event_end_date__isnull=True, event_date__gte=start)
+        | Q(event_end_date__gte=start)
+    )
+
+
+class _BookingOnDay:
+    """Evento visto en un día concreto de un rango de varios días."""
+
+    def __init__(self, booking, day):
+        self._booking = booking
+        self.agenda_day = day
+        self.span_label = booking.span_label_for(day)
+        self.span_continues = bool(booking.spans_multiple_days and day > booking.event_date)
+
+    def __getattr__(self, name):
+        return getattr(self._booking, name)
+
+
 def _parse_quote_schedule_fields(post) -> dict:
     """Lee fecha/hora/ubicación desde el builder de cotización. Lanza ValidationError."""
     from datetime import datetime as _dt
@@ -132,6 +195,7 @@ def _parse_quote_schedule_fields(post) -> dict:
         event_date = _dt.strptime(event_date_raw, '%Y-%m-%d').date()
     except ValueError:
         raise ValidationError('Fecha del evento inválida.')
+    event_end_date = _parse_event_end_date(post.get('event_end_date'), event_date)
 
     event_time = None
     event_time_raw = (post.get('event_time') or '').strip()
@@ -152,6 +216,7 @@ def _parse_quote_schedule_fields(post) -> dict:
     schedule_notes = (post.get('schedule_notes') or '').strip()
     return {
         'event_date': event_date,
+        'event_end_date': event_end_date,
         'event_time': event_time,
         'location_text': location_text[:500],
         'maps_url': maps_url[:500],
@@ -159,10 +224,14 @@ def _parse_quote_schedule_fields(post) -> dict:
     }
 
 
-def _sync_quotation_event_date_note(quote: Quotation, event_date, event_time=None, location_text='') -> None:
+def _sync_quotation_event_date_note(
+    quote: Quotation, event_date, event_time=None, location_text='', event_end_date=None,
+) -> None:
     date_txt = event_date.strftime('%d/%m/%Y')
     if event_time:
         date_txt = f'{date_txt} {event_time.strftime("%H:%M")}'
+    if event_end_date and event_end_date > event_date:
+        date_txt = f'{date_txt} hasta {event_end_date.strftime("%d/%m/%Y")}'
     new_line = f'Fecha evento: {date_txt}'
     notes_q = quote.notes or ''
     if re.search(r'^Fecha evento:.*$', notes_q, flags=re.MULTILINE):
@@ -234,6 +303,7 @@ def _create_or_update_quotation_booking(request, quote: Quotation, schedule: dic
             client_departamento=client_departamento[:100],
             client_city=client_city[:100],
             event_date=schedule['event_date'],
+            event_end_date=schedule.get('event_end_date'),
             event_time=schedule.get('event_time'),
             location_text=schedule.get('location_text') or '',
             maps_url=schedule.get('maps_url') or '',
@@ -245,6 +315,7 @@ def _create_or_update_quotation_booking(request, quote: Quotation, schedule: dic
         created = True
     else:
         booking.event_date = schedule['event_date']
+        booking.event_end_date = schedule.get('event_end_date')
         booking.event_time = schedule.get('event_time')
         booking.location_text = schedule.get('location_text') or ''
         booking.maps_url = schedule.get('maps_url') or ''
@@ -263,6 +334,7 @@ def _create_or_update_quotation_booking(request, quote: Quotation, schedule: dic
         schedule['event_date'],
         schedule.get('event_time'),
         schedule.get('location_text') or '',
+        schedule.get('event_end_date'),
     )
 
     # Copiar sabores de la cotización a notas del booking
@@ -2933,6 +3005,19 @@ def inventory_edit(request, product_id):
     return render(request, 'store/inventory/product_form.html', context)
 
 
+def _detach_product_from_quotations(product):
+    """Deja el nombre y el precio en las cotizaciones antes de borrar el producto."""
+    items = list(product.quotation_items.select_related('product', 'rental_price'))
+    for item in items:
+        label = (item.display_name or product.name or 'Producto').strip()
+        evidence = f'{label} (eliminado del inventario)'
+        item.custom_name = evidence[:200]
+        item.product = None
+        item.rental_price = None
+        item.save(update_fields=['custom_name', 'product', 'rental_price'])
+    return len(items)
+
+
 @staff_member_required
 def inventory_delete(request, product_id):
     """Eliminar producto (POST; AJAX o redirect)."""
@@ -2959,24 +3044,28 @@ def inventory_delete(request, product_id):
             return redirect('store:inventory_list')
         return redirect('store:inventory_dashboard')
 
+    quote_n = product.quotation_items.count()
     try:
-        product.delete()
+        from django.db import transaction
+        with transaction.atomic():
+            _detach_product_from_quotations(product)
+            product.delete()
     except ProtectedError:
-        quote_n = product.quotation_items.count()
-        if quote_n:
-            error = (
-                f'No se puede eliminar “{product_name}”: está en {quote_n} cotización'
-                f'{"es" if quote_n != 1 else ""}. Desactívalo o quítalo de las cotizaciones primero.'
-            )
-        else:
-            error = (
-                f'No se puede eliminar “{product_name}”: está en uso en otros registros '
-                f'(cotizaciones, pedidos, etc.). Desactívalo en su lugar.'
-            )
+        error = (
+            f'No se puede eliminar “{product_name}”: está en uso en otros registros. '
+            f'Desactívalo en su lugar.'
+        )
         if wants_json:
             return JsonResponse({'success': False, 'error': error}, status=400)
         messages.error(request, error)
         return _redirect_after()
+
+    success_msg = f'Producto {product_name} eliminado exitosamente'
+    if quote_n:
+        success_msg = (
+            f'Producto {product_name} eliminado del inventario. '
+            f'Quedó registrado en {quote_n} cotización{"es" if quote_n != 1 else ""}.'
+        )
 
     if wants_json:
         return JsonResponse({
@@ -2984,9 +3073,11 @@ def inventory_delete(request, product_id):
             'product_id': product_id_val,
             'product_name': product_name,
             'category_id': category_id,
+            'message': success_msg,
+            'quotation_count': quote_n,
         })
 
-    messages.success(request, f'Producto {product_name} eliminado exitosamente')
+    messages.success(request, success_msg)
     return _redirect_after()
 
 
@@ -3086,8 +3177,42 @@ def inventory_duplicate(request, product_id):
             )
     new_product.related_products.set(product.related_products.all())
 
-    messages.success(request, f'Producto duplicado como "{new_product.name}". Puedes modificarlo a continuación.')
-    return redirect('store:inventory_edit', product_id=new_product.id)
+    new_product = (
+        Product.objects.select_related('category')
+        .prefetch_related('variations', 'rental_prices')
+        .get(pk=new_product.pk)
+    )
+    message = f'Producto duplicado como "{new_product.name}". Quedó inactivo en el inventario.'
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+    if wants_json:
+        from django.template.loader import render_to_string
+
+        show_type = (request.POST.get('show_type') or request.GET.get('show_type') or '') == '1'
+        payload = {
+            'success': True,
+            'message': message,
+            'product': _inventory_product_card_payload(new_product),
+            'card_html': render_to_string(
+                'store/inventory/_inv_prod_card.html',
+                {'product': new_product, 'show_type': show_type},
+                request=request,
+            ),
+        }
+        if new_product.is_rental:
+            payload['row_html'] = render_to_string(
+                'store/inventory/_inv_equipment_row.html',
+                {'product': new_product},
+                request=request,
+            )
+        return JsonResponse(payload)
+
+    messages.success(request, message)
+    if new_product.is_rental:
+        return redirect(f"{reverse('store:inventory_equipment')}?highlight={new_product.id}")
+    return redirect(f"{reverse('store:inventory_list')}?highlight={new_product.id}")
 
 
 @staff_member_required
@@ -4241,9 +4366,11 @@ def _combo_annotate_booking_dept(booking):
 
 
 def _mark_unconfirmed(booking):
-    """Sin abono: el evento sigue por confirmar."""
-    paid = _combo_booking_payment_snapshot(booking)['amount_paid']
-    booking.needs_confirm = paid <= 0
+    """Marca eventos sin abono y los que todavía tienen saldo por cobrar."""
+    snap = _combo_booking_payment_snapshot(booking)
+    booking.needs_confirm = snap['amount_paid'] <= 0
+    booking.has_balance = snap['remaining_balance'] > 0
+    booking.remaining_balance = snap['remaining_balance']
     return booking
 
 
@@ -4276,44 +4403,137 @@ def _portfolio_base_flavor_products():
     )
 
 
+_PORTFOLIO_EVENT_FLAVOR_ROWS = (
+    {
+        'key': 'pulpa',
+        'name': 'Pulpa natural',
+        'note': '',
+    },
+    {
+        'key': 'sin_pulpa',
+        'name': 'Sin pulpa',
+        'note': '',
+    },
+    {
+        'key': 'cremoso_sin_alcohol',
+        'name': 'Cremosos sin alcohol',
+        'note': 'Costo adicional de $7.000 x litro',
+    },
+    {
+        'key': 'cremoso_con_alcohol',
+        'name': 'Cremosos con alcohol',
+        'note': 'Costo adicional de $5.000 x litro',
+    },
+    {
+        'key': 'con_alcohol',
+        'name': 'Con alcohol',
+        'note': 'Costo adicional de $3.000 x litro',
+    },
+)
+
+
 def _portfolio_event_flavor_products():
-    """Sabores para eventos en portafolio: Pulpa Natural + Sin Alcohol (disponibles)."""
+    """Sabores para eventos en portafolio (bases de granizado disponibles)."""
     return list(
         Product.objects.filter(available=True)
         .filter(
             Q(category__name__icontains='pulpa natural')
             | Q(category__name__icontains='sin alcohol')
+            | Q(category__name__icontains='cremoso')
+            | Q(category__name__icontains='con alcohol')
         )
         .select_related('category')
         .order_by('category__name', 'name')
     )
 
 
-def _portfolio_event_flavor_payload(products=None):
-    """Payload ligero para el carrusel público de sabores."""
-    items = []
-    for product in products if products is not None else _portfolio_event_flavor_products():
-        cat = (product.category.name if product.category_id else '') or ''
-        if 'pulpa' in cat.casefold():
-            group = 'Pulpa natural'
-        elif 'sin alcohol' in cat.casefold():
-            group = 'Sin alcohol'
-        else:
-            group = cat or 'Sabor'
+def _portfolio_event_flavor_group_key(category_name: str) -> str:
+    cat = (category_name or '').casefold()
+    if 'pulpa' in cat:
+        return 'pulpa'
+    if 'cremoso' in cat and 'sin alcohol' in cat:
+        return 'cremoso_sin_alcohol'
+    if 'cremoso' in cat and 'alcohol' in cat:
+        return 'cremoso_con_alcohol'
+    if 'sin alcohol' in cat:
+        return 'sin_pulpa'
+    if 'alcohol' in cat:
+        return 'con_alcohol'
+    return 'otro'
+
+
+def _flavor_color_sort_key(hex_color):
+    """Orden visual por tono: rojos, amarillos, verdes, azules; grises al final."""
+    raw = (hex_color or '').strip().lstrip('#')
+    if len(raw) == 3:
+        raw = ''.join(ch * 2 for ch in raw)
+    try:
+        red = int(raw[0:2], 16) / 255
+        green = int(raw[2:4], 16) / 255
+        blue = int(raw[4:6], 16) / 255
+    except (TypeError, ValueError, IndexError):
+        return (1, 0, 0, 0)
+    hue, sat, val = colorsys.rgb_to_hsv(red, green, blue)
+    if sat < 0.18:
+        return (1, val, 0, 0)
+    if hue >= 0.94:
+        hue -= 1
+    return (0, hue, -sat, -val)
+
+
+def _portfolio_event_flavor_item(product):
+    cat = (product.category.name if product.category_id else '') or ''
+    group_key = _portfolio_event_flavor_group_key(cat)
+    group_meta = next(
+        (row for row in _PORTFOLIO_EVENT_FLAVOR_ROWS if row['key'] == group_key),
+        None,
+    )
+    group = group_meta['name'] if group_meta else (cat or 'Sabor')
+    image_url = ''
+    try:
+        if product.image:
+            image_url = product.image.url
+    except Exception:
         image_url = ''
-        try:
-            if product.image:
-                image_url = product.image.url
-        except Exception:
-            image_url = ''
-        items.append({
-            'id': product.id,
-            'name': product.name,
-            'group': group,
-            'image_url': image_url,
-            'accent_color': (getattr(product, 'accent_color', None) or '').strip() or '#0F6FFF',
-        })
-    return items
+    return {
+        'id': product.id,
+        'name': product.name,
+        'group': group,
+        'group_key': group_key,
+        'image_url': image_url,
+        'accent_color': (getattr(product, 'accent_color', None) or '').strip() or '#0F6FFF',
+    }
+
+
+def _portfolio_event_flavor_payload(products=None):
+    """Lista plana de sabores (compat)."""
+    return [
+        _portfolio_event_flavor_item(p)
+        for p in (products if products is not None else _portfolio_event_flavor_products())
+    ]
+
+
+def _portfolio_event_flavor_rows(products=None):
+    """Líneas fijas de sabores para el portafolio (pulpa, sin pulpa, cremosos, alcohol)."""
+    buckets = {
+        row['key']: {
+            'key': row['key'],
+            'name': row['name'],
+            'note': row['note'],
+            'products': [],
+        }
+        for row in _PORTFOLIO_EVENT_FLAVOR_ROWS
+    }
+    for product in products if products is not None else _portfolio_event_flavor_products():
+        item = _portfolio_event_flavor_item(product)
+        key = item['group_key']
+        if key in buckets:
+            buckets[key]['products'].append(item)
+    for bucket in buckets.values():
+        bucket['products'].sort(
+            key=lambda item: (_flavor_color_sort_key(item.get('accent_color')), (item.get('name') or '').casefold())
+        )
+    return [buckets[row['key']] for row in _PORTFOLIO_EVENT_FLAVOR_ROWS]
 
 
 def _portfolio_base_flavor_groups():
@@ -4436,19 +4656,20 @@ def _combo_calendar_payload(combo, bookings_qs, cal_year, cal_month, today, mach
         by_date = {}
         for b in bookings:
             snap = _combo_booking_payment_snapshot(b)
-            is_past = b.event_date < today
+            event_over = (b.last_event_date or b.event_date) < today
             has_debt = snap['remaining_balance'] > 0
-            is_active = (not is_past) or has_debt
+            is_active = (not event_over) or has_debt
             if only_visible is True and not is_active:
                 continue
             if only_visible is False and is_active:
                 continue
-            by_date.setdefault(b.event_date, []).append({
-                'booking': b,
-                'snap': snap,
-                'is_past': is_past,
-                'has_debt': has_debt,
-            })
+            for day in b.iter_event_dates(month_start, month_end):
+                by_date.setdefault(day, []).append({
+                    'booking': _BookingOnDay(b, day),
+                    'snap': snap,
+                    'is_past': day < today,
+                    'has_debt': has_debt,
+                })
         rows = []
         for d in sorted(by_date.keys()):
             day_items = by_date[d]
@@ -4490,7 +4711,7 @@ def _combo_calendar_payload(combo, bookings_qs, cal_year, cal_month, today, mach
     grid_end = month_end + timedelta(days=(6 - month_end.weekday()))
 
     month_bookings = list(
-        bookings_qs.filter(event_date__range=(grid_start, grid_end))
+        bookings_qs.filter(_combo_booking_covers_q(grid_start, grid_end))
     )
     bookings_by_date = {}
     dept_legend = {}
@@ -4498,7 +4719,8 @@ def _combo_calendar_payload(combo, bookings_qs, cal_year, cal_month, today, mach
         _combo_annotate_booking_dept(b)
         _attach_booking_machines(b, machine_defaults)
         _mark_unconfirmed(b)
-        bookings_by_date.setdefault(b.event_date, []).append(b)
+        for day in b.iter_event_dates(grid_start, grid_end):
+            bookings_by_date.setdefault(day, []).append(_BookingOnDay(b, day))
         dept_legend[b.dept_name] = b.dept_color
 
     calendar_weeks = []
@@ -4528,7 +4750,7 @@ def _combo_calendar_payload(combo, bookings_qs, cal_year, cal_month, today, mach
         '', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
         'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
     )
-    month_qs = bookings_qs.filter(event_date__range=(month_start, month_end))
+    month_qs = bookings_qs.filter(_combo_booking_covers_q(month_start, month_end))
     month_list = list(month_qs)
     for b in month_list:
         _combo_annotate_booking_dept(b)
@@ -4591,7 +4813,7 @@ def _field_operator_choices(include_id=None):
     ]
 
 
-def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
+def _combo_booking_detail_payload(booking: ComboBooking, agenda_day=None) -> dict:
     """JSON con detalle de un evento agendado para modal."""
     quote = booking.quotation
     edit_url = reverse('store:inventory_combo_booking_edit', kwargs={'booking_id': booking.id})
@@ -4630,9 +4852,11 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
     day_paid = Decimal('0.00')
     day_remaining = Decimal('0.00')
     day_events = []
+    agenda_day = agenda_day if booking.covers_date(agenda_day) else booking.event_date
     siblings = (
         ComboBooking.objects
-        .filter(combo_id=booking.combo_id, event_date=booking.event_date)
+        .filter(combo_id=booking.combo_id)
+        .filter(_combo_booking_covers_q(agenda_day))
         .exclude(status='cancelado')
         .select_related('quotation', 'operator')
         .prefetch_related('quotation__payments')
@@ -4643,6 +4867,11 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
         day_total += snap['grand_total']
         day_paid += snap['amount_paid']
         day_remaining += snap['remaining_balance']
+        sib_quote = sib.quotation if sib.quotation_id else None
+        sib_quote_url = (
+            reverse('store:quotation_detail', kwargs={'quotation_id': sib_quote.id})
+            if sib_quote else ''
+        )
         day_events.append({
             'id': sib.id,
             'client_name': sib.display_client_name,
@@ -4651,8 +4880,10 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
             'amount_paid': float(snap['amount_paid']),
             'remaining_balance': float(snap['remaining_balance']),
             'operator_name': sib.operator.name if sib.operator_id else '',
-            'operator_arrival': sib.operator_arrival.strftime('%H:%M') if sib.operator_arrival else '',
+            'operator_arrival': _combo_default_arrival_label(sib),
             'is_current': sib.id == booking.id,
+            'quotation_id': sib_quote.id if sib_quote else None,
+            'quotation_url': sib_quote_url,
         })
 
     quotation_preview = None
@@ -4685,8 +4916,10 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
         'client_name': booking.client_name or (quote.display_client_name if quote else '') or 'Cliente',
         'client_phone': booking.client_phone or (quote.display_client_phone if quote else '') or '',
         'client_email': booking.client_email or '',
-        'event_date': booking.event_date.strftime('%d/%m/%Y'),
+        'event_date': booking.event_date_label(),
         'event_date_iso': booking.event_date.isoformat(),
+        'event_end_date_iso': booking.last_event_date.isoformat() if booking.last_event_date else '',
+        'agenda_day': agenda_day.isoformat() if agenda_day else '',
         'event_time': booking.event_time.strftime('%H:%M') if booking.event_time else '',
         'location_text': booking.location_text or '',
         'maps_url': booking.maps_url or '',
@@ -4695,7 +4928,8 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
         'notes': booking.notes or '',
         'operator_id': booking.operator_id,
         'operator_name': booking.operator.name if booking.operator_id else '',
-        'operator_arrival': booking.operator_arrival.strftime('%H:%M') if booking.operator_arrival else '',
+            'operator_arrival': booking.operator_arrival.strftime('%H:%M') if booking.operator_arrival else '',
+        'default_arrival': _combo_default_arrival_label(booking),
         'operators': _field_operator_choices(booking.operator_id),
         'operator_url': reverse('store:inventory_combo_booking_operator', kwargs={'booking_id': booking.id}),
         'machines': _booking_machine_lines(booking, _combo_default_machines(booking.combo)),
@@ -4707,6 +4941,7 @@ def _combo_booking_detail_payload(booking: ComboBooking) -> dict:
         'package_price': float(booking.package_price or 0),
         'grand_total': float(pay['grand_total']),
         'amount_paid': float(pay['amount_paid']),
+        'written_off_amount': float(getattr(quote, 'written_off_amount', 0) or 0) if quote else 0,
         'remaining_balance': float(pay['remaining_balance']),
         'quotation_id': quote.id if quote else None,
         'quotation_url': quote_url,
@@ -4732,26 +4967,34 @@ def _combo_agenda_week_payload(bookings_qs, today, machine_defaults=None):
     next_week_start = week_start + timedelta(days=7)
     next_week_end = next_week_start + timedelta(days=6)
 
-    def _group_rows(bookings):
+    def _group_rows(bookings, range_start, range_end=None):
         by_date = {}
         for b in bookings:
             _combo_annotate_booking_dept(b)
             _attach_booking_machines(b, machine_defaults or [])
             _mark_unconfirmed(b)
-            by_date.setdefault(b.event_date, []).append(b)
+            for day in b.iter_event_dates(range_start, range_end):
+                by_date.setdefault(day, []).append(_BookingOnDay(b, day))
         return [
             {'date': d, 'bookings': by_date[d]}
             for d in sorted(by_date.keys())
         ]
 
     this_week_rows = _group_rows(
-        list(bookings_qs.filter(event_date__range=(week_start, this_week_end))),
+        list(bookings_qs.filter(_combo_booking_covers_q(week_start, this_week_end))),
+        week_start,
+        this_week_end,
     )
     next_week_rows = _group_rows(
-        list(bookings_qs.filter(event_date__range=(next_week_start, next_week_end))),
+        list(bookings_qs.filter(_combo_booking_covers_q(next_week_start, next_week_end))),
+        next_week_start,
+        next_week_end,
     )
+    future_start = next_week_end + timedelta(days=1)
     future_rows = _group_rows(
-        list(bookings_qs.filter(event_date__gt=next_week_end)),
+        list(bookings_qs.filter(_combo_booking_covers_q(future_start, future_start + timedelta(days=365 * 5)))),
+        future_start,
+        None,
     )
     next_week_total = sum(len(r['bookings']) for r in next_week_rows)
     future_total = sum(len(r['bookings']) for r in future_rows)
@@ -5113,7 +5356,7 @@ def inventory_combo_detail(request, combo_id):
         ),
         id=combo_id,
     )
-    today = timezone.now().date()
+    today = timezone.localdate()
     cal_year, cal_month = _parse_cal_year_month((request.GET.get('cal') or '').strip(), today)
     if cal_month == 1:
         prev_cal = f'{cal_year - 1}-12'
@@ -5176,7 +5419,7 @@ def inventory_combo_detail(request, combo_id):
 def inventory_combo_calendar_ajax(request, combo_id):
     """AJAX: calendario del mes + detalle + columnas de semanas (con overlay)."""
     combo = get_object_or_404(RentalCombo, id=combo_id)
-    today = timezone.now().date()
+    today = timezone.localdate()
     cal_year, cal_month = _parse_cal_year_month((request.GET.get('cal') or '').strip(), today)
     bookings_qs = (
         ComboBooking.objects
@@ -5291,7 +5534,8 @@ def inventory_combo_day_summary_pdf(request, combo_id):
 
     bookings = list(
         ComboBooking.objects
-        .filter(combo=combo, event_date=event_date)
+        .filter(combo=combo)
+        .filter(_combo_booking_covers_q(event_date))
         .exclude(status='cancelado')
         .select_related('quotation', 'existing_client', 'combo', 'created_by')
         .prefetch_related(
@@ -5360,6 +5604,7 @@ def inventory_combo_day_summary_pdf(request, combo_id):
             'client_phone': (b.client_phone or '').strip(),
             'client_email': (b.client_email or '').strip(),
             'event_time': b.event_time,
+            'span_label': b.span_label_for(event_date),
             'location_text': (b.location_text or '').strip(),
             'maps_url': (b.maps_url or '').strip(),
             'notes': (b.notes or '').strip(),
@@ -5428,20 +5673,124 @@ def _combo_excel_cell(value, style=''):
     return f'<Cell{style_attr}><Data ss:Type="String">{text}</Data></Cell>'
 
 
+def _combo_default_arrival_time(booking):
+    """Hora de llegada: la asignada, o 90 minutos antes del evento."""
+    if getattr(booking, 'operator_arrival', None):
+        return booking.operator_arrival
+    event_time = getattr(booking, 'event_time', None)
+    if not event_time:
+        return None
+    from datetime import datetime as _dt, timedelta as _td
+    event_dt = _dt.combine(booking.event_date, event_time)
+    return (event_dt - _td(minutes=90)).time()
+
+
+def _combo_default_arrival_label(booking) -> str:
+    arrival = _combo_default_arrival_time(booking)
+    return arrival.strftime('%H:%M') if arrival else ''
+
+
+def _combo_booking_maps_url(booking) -> str:
+    maps = (getattr(booking, 'maps_url', None) or '').strip()
+    if maps:
+        return maps
+    location = (getattr(booking, 'location_text', None) or '').strip()
+    if not location:
+        return ''
+    from urllib.parse import quote
+    return 'https://www.google.com/maps/search/?api=1&query=' + quote(location)
+
+
+def _combo_transporter_wa_url(phone, message):
+    url = _wa_me_url(phone or '', message or '')
+    if url:
+        return url
+    from urllib.parse import quote
+    return 'https://wa.me/?text=' + quote(message or '')
+
+
+_EVENT_REQUIREMENTS_URL = 'https://www.mixlab.com.co/requisitos/'
+
+
+def _combo_client_conditions_message(booking) -> str:
+    """Recordatorio de condiciones al cliente el día del evento."""
+    name = (getattr(booking, 'display_client_name', None) or booking.client_name or 'cliente').strip()
+    if name in ('', '—'):
+        name = 'cliente'
+    first = name.split()[0]
+    location = (booking.location_text or '').strip()
+    lines = [
+        f'Hola {first},',
+        '',
+        'Nuestro equipo ya está preparando la salida hacia el lugar de tu evento.',
+    ]
+    if location:
+        lines.append(f'Ubicación: {location}')
+    lines.extend([
+        '',
+        'Te recordamos algunas condiciones del servicio:',
+        _EVENT_REQUIREMENTS_URL,
+        '',
+        'Equipo MixLab',
+    ])
+    return '\n'.join(lines)
+
+
+def _combo_booking_client_phone(booking) -> str:
+    phone = (getattr(booking, 'client_phone', None) or '').strip()
+    if phone:
+        return phone
+    quote = getattr(booking, 'quotation', None)
+    if quote is not None:
+        return (
+            getattr(quote, 'display_client_phone', None)
+            or getattr(quote, 'client_phone', None)
+            or ''
+        ).strip()
+    return ''
+
+
+def _combo_transporter_message(date_label, events, transporter_name='', dept_name=''):
+    """Mensaje para el transportista: cliente, llegada y ubicación."""
+    name = (transporter_name or '').strip()
+    dept = (dept_name or '').strip()
+    lines = [
+        f'Hola {name},' if name else 'Hola,',
+        '*MixLab · Ruta del día*',
+        date_label,
+    ]
+    if dept:
+        lines.append(f'Departamento: {dept}')
+    lines.extend([
+        'Llegada: 90 min antes del evento',
+        '',
+    ])
+    if not events:
+        lines.append('No hay eventos este día.')
+        return '\n'.join(lines)
+    for idx, ev in enumerate(events, start=1):
+        lines.append(f"*{idx}. {ev.get('client_name') or 'Cliente'}*")
+        lines.append(f"Llegada: {ev.get('arrival') or '—'}")
+        location = (ev.get('location') or '').strip() or 'Sin ubicación'
+        lines.append(f"Ubicación: {location}")
+        maps = (ev.get('maps_url') or '').strip()
+        if maps:
+            lines.append(maps)
+        lines.append('')
+    return '\n'.join(lines).strip()
+
+
 def _combo_day_sheet_data(combo, event_date):
-    """Tablas del día, una por departamento."""
+    """Hoja operativa del día: llegada, cliente y ubicación."""
     bookings = (
         ComboBooking.objects
-        .filter(combo=combo, event_date=event_date)
+        .filter(combo=combo)
+        .filter(_combo_booking_covers_q(event_date))
         .exclude(status='cancelado')
         .select_related('quotation', 'existing_client', 'operator')
         .prefetch_related('quotation__payments', 'extras')
         .order_by('event_time', 'created_at', 'id')
     )
-    grouped = {}
-    for booking in bookings:
-        _combo_annotate_booking_dept(booking)
-        grouped.setdefault(booking.dept_name, []).append(booking)
 
     def _dept_sort(name):
         return (name == 'Sin departamento', name.casefold())
@@ -5458,35 +5807,88 @@ def _combo_day_sheet_data(combo, event_date):
         f'{event_date.day} de {month_names[event_date.month]} de {event_date.year}'
     )
     headers = [
+        'Llegada',
         'Cliente',
-        'Número del cliente',
-        'Operario',
-        'Saldo por cobrar',
-        'Dirección',
-        'Hora de llegada del operario',
+        'Ubicación',
+        'Maps',
+        'Saldo',
+        'Teléfono',
         'Notas',
     ]
+    grouped = {}
+    events_flat = []
+    for booking in bookings:
+        _combo_annotate_booking_dept(booking)
+        snap = _combo_booking_payment_snapshot(booking)
+        remaining = int(Decimal(str(snap['remaining_balance'] or 0)).quantize(Decimal('1')))
+        arrival = _combo_default_arrival_label(booking)
+        location = (booking.location_text or '').strip()
+        maps_url = _combo_booking_maps_url(booking)
+        client_phone = _combo_booking_client_phone(booking)
+        conditions_message = _combo_client_conditions_message(booking)
+        event = {
+            'id': booking.id,
+            'dept_name': booking.dept_name,
+            'dept_color': getattr(booking, 'dept_color', '') or '',
+            'client_name': booking.display_client_name,
+            'span_label': booking.span_label_for(event_date),
+            'phone': client_phone,
+            'operator': booking.operator.name if booking.operator_id else '',
+            'remaining': f'${remaining:,}'.replace(',', '.'),
+            'location': location,
+            'maps_url': maps_url,
+            'event_time': booking.event_time.strftime('%H:%M') if booking.event_time else '',
+            'arrival': arrival,
+            'arrival_is_default': not bool(booking.operator_arrival),
+            'notes': (booking.notes or '').strip(),
+            'conditions_wa_url': _combo_transporter_wa_url(client_phone, conditions_message),
+        }
+        events_flat.append(event)
+        grouped.setdefault(booking.dept_name, []).append(event)
+
+    settings_obj = SiteSettings.load()
+    transporter_name = (settings_obj.transporter_name or '').strip()
+    transporter_phone = (settings_obj.transporter_whatsapp or '').strip()
+
     departments = []
     for dept in sorted(grouped, key=_dept_sort):
         table_rows = []
-        for booking in grouped[dept]:
-            snap = _combo_booking_payment_snapshot(booking)
-            remaining = int(Decimal(str(snap['remaining_balance'] or 0)).quantize(Decimal('1')))
+        events = grouped[dept]
+        for event in events:
             table_rows.append([
-                booking.display_client_name,
-                (booking.client_phone or '').strip(),
-                booking.operator.name if booking.operator_id else '',
-                f'${remaining:,}'.replace(',', '.'),
-                (booking.location_text or '').strip(),
-                booking.operator_arrival.strftime('%H:%M') if booking.operator_arrival else '',
-                (booking.notes or '').strip(),
+                event['arrival'] or '',
+                event['client_name'],
+                event['location'],
+                event['maps_url'],
+                event['remaining'],
+                event['phone'],
+                event['notes'],
             ])
-        departments.append({'name': dept, 'rows': table_rows})
+        dept_message = _combo_transporter_message(
+            date_label, events, transporter_name=transporter_name, dept_name=dept,
+        )
+        departments.append({
+            'name': dept,
+            'rows': table_rows,
+            'events': events,
+            'transporter_message': dept_message,
+            'transporter_wa_url': _combo_transporter_wa_url(transporter_phone, dept_message),
+        })
+
+    transporter_message = _combo_transporter_message(
+        date_label, events_flat, transporter_name=transporter_name,
+    )
+    transporter_wa_url = _combo_transporter_wa_url(transporter_phone, transporter_message)
     return {
         'title': f'{combo.name} · {date_label}',
         'date_label': date_label,
         'headers': headers,
         'departments': departments,
+        'events': events_flat,
+        'transporter_name': transporter_name,
+        'transporter_whatsapp': transporter_phone,
+        'transporter_message': transporter_message,
+        'transporter_wa_url': transporter_wa_url,
     }
 
 
@@ -5604,7 +6006,15 @@ def inventory_combo_booking_detail_ajax(request, booking_id):
         ),
         id=booking_id,
     )
-    return JsonResponse(_combo_booking_detail_payload(booking))
+    agenda_day = None
+    raw_day = (request.GET.get('date') or '').strip()
+    if raw_day:
+        try:
+            from datetime import datetime as _dt
+            agenda_day = _dt.strptime(raw_day, '%Y-%m-%d').date()
+        except ValueError:
+            agenda_day = None
+    return JsonResponse(_combo_booking_detail_payload(booking, agenda_day))
 
 
 @staff_member_required
@@ -5685,7 +6095,8 @@ def inventory_combo_booking_operator(request, booking_id):
     if operator is not None:
         same_day = (
             ComboBooking.objects
-            .filter(combo_id=booking.combo_id, event_date=booking.event_date, operator=operator)
+            .filter(combo_id=booking.combo_id, operator=operator)
+            .filter(_combo_booking_covers_q(booking.event_date, booking.last_event_date))
             .exclude(status='cancelado')
             .exclude(pk=booking.pk)
             .count()
@@ -5763,7 +6174,7 @@ def inventory_combo_booking_delete(request, booking_id):
 
     if request.method == 'POST':
         client_label = (booking.client_name or '').strip() or 'Cliente'
-        date_label = booking.event_date.strftime('%d/%m/%Y') if booking.event_date else ''
+        date_label = booking.event_date_label()
         cancel_quote = (request.POST.get('cancel_quotation') or '') == '1'
         quote_id = quote.id if quote else None
 
@@ -5799,6 +6210,7 @@ def inventory_combo_booking_delete(request, booking_id):
 
 
 @staff_member_required
+@xframe_options_sameorigin
 def inventory_combo_booking_edit(request, booking_id):
     """Permite corregir fecha/hora/estado de un evento agendado (combo)."""
     booking = get_object_or_404(
@@ -5817,6 +6229,7 @@ def inventory_combo_booking_edit(request, booking_id):
                 event_date = _dt.strptime(event_date_raw, '%Y-%m-%d').date()
             except ValueError:
                 raise ValidationError('Fecha del evento inválida.')
+            event_end_date = _parse_event_end_date(request.POST.get('event_end_date'), event_date)
 
             event_time = None
             event_time_raw = (request.POST.get('event_time') or '').strip()
@@ -5837,12 +6250,16 @@ def inventory_combo_booking_edit(request, booking_id):
             notes = (request.POST.get('notes') or '').strip()
 
             old_date = booking.event_date
+            old_end = booking.event_end_date
             old_time = booking.event_time
             booking.event_date = event_date
+            booking.event_end_date = event_end_date
             booking.event_time = event_time
             booking.status = status
             booking.notes = notes
-            booking.save(update_fields=['event_date', 'event_time', 'status', 'notes', 'updated_at'])
+            booking.save(update_fields=[
+                'event_date', 'event_end_date', 'event_time', 'status', 'notes', 'updated_at',
+            ])
 
             quote = booking.quotation
             if quote:
@@ -5851,14 +6268,15 @@ def inventory_combo_booking_edit(request, booking_id):
                     event_date,
                     event_time,
                     booking.location_text or '',
+                    event_end_date,
                 )
 
             messages.success(
                 request,
-                f'Evento actualizado: {old_date.strftime("%d/%m/%Y")}'
-                + (f' {old_time.strftime("%H:%M")}' if old_time else '')
-                + f' → {event_date.strftime("%d/%m/%Y")}'
-                + (f' {event_time.strftime("%H:%M")}' if event_time else '')
+                'Evento actualizado: '
+                + _format_event_when(old_date, old_end, old_time)
+                + ' → '
+                + _format_event_when(event_date, event_end_date, event_time)
                 + '.',
             )
 
@@ -6513,9 +6931,11 @@ def quotation(request):
                         request, quotation_obj, schedule_data,
                     )
                     scheduled_ok = True
-                    when = schedule_data['event_date'].strftime('%d/%m/%Y')
-                    if schedule_data.get('event_time'):
-                        when = f"{when} {schedule_data['event_time'].strftime('%H:%M')}"
+                    when = _format_event_when(
+                        schedule_data['event_date'],
+                        schedule_data.get('event_end_date'),
+                        schedule_data.get('event_time'),
+                    )
                     messages.success(
                         request,
                         ('Evento agendado' if created_booking else 'Agenda actualizada')
@@ -6715,6 +7135,7 @@ def quotation(request):
     schedule_defaults = {
         'enabled': False,
         'event_date': '',
+        'event_end_date': '',
         'event_time': '',
         'location_text': '',
         'maps_url': '',
@@ -6726,6 +7147,7 @@ def quotation(request):
             '1', 'on', 'true', 'yes',
         )
         schedule_defaults['event_date'] = (request.POST.get('event_date') or '').strip()
+        schedule_defaults['event_end_date'] = (request.POST.get('event_end_date') or '').strip()
         schedule_defaults['event_time'] = (request.POST.get('event_time') or '').strip()
         schedule_defaults['location_text'] = (request.POST.get('location_text') or '').strip()
         schedule_defaults['maps_url'] = (request.POST.get('maps_url') or '').strip()
@@ -6742,6 +7164,11 @@ def quotation(request):
             schedule_defaults['event_date'] = (
                 existing_booking.event_date.isoformat() if existing_booking.event_date else ''
             )
+            schedule_defaults['event_end_date'] = (
+                existing_booking.event_end_date.isoformat()
+                if existing_booking.spans_multiple_days and existing_booking.event_end_date
+                else ''
+            )
             schedule_defaults['event_time'] = (
                 existing_booking.event_time.strftime('%H:%M') if existing_booking.event_time else ''
             )
@@ -6751,11 +7178,7 @@ def quotation(request):
         else:
             from datetime import datetime as _dt_sched
             notes_src = editing_quote.notes or ''
-            m_sched = re.search(
-                r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?',
-                notes_src,
-                flags=re.IGNORECASE,
-            )
+            m_sched = _FECHA_EVENTO_NOTE_RE.search(notes_src)
             if m_sched:
                 try:
                     schedule_defaults['event_date'] = _dt_sched.strptime(
@@ -6765,6 +7188,13 @@ def quotation(request):
                     pass
                 if m_sched.group(2):
                     schedule_defaults['event_time'] = m_sched.group(2)
+                if m_sched.group(3):
+                    try:
+                        schedule_defaults['event_end_date'] = _dt_sched.strptime(
+                            m_sched.group(3), '%d/%m/%Y'
+                        ).date().isoformat()
+                    except ValueError:
+                        pass
 
     context = {
         'form': form,
@@ -6809,6 +7239,7 @@ def quotation(request):
 
 
 @staff_member_required
+@xframe_options_sameorigin
 def quotation_edit(request, quotation_id):
     """Carga una cotización existente en el builder para modificarla."""
     quote = get_object_or_404(
@@ -6901,8 +7332,10 @@ def _quotation_list_attach_payment_totals(items, *, paid_statuses):
             paid = Decimal(str(getattr(q, 'payments_sum', None) or 0))
             if paid <= 0 and q.partial_payment_amount is not None:
                 paid = Decimal(str(q.partial_payment_amount))
-        rem = total - paid
+        written = Decimal(str(getattr(q, 'written_off_amount', 0) or 0))
+        rem = total - paid - written
         q.list_amount_paid = paid
+        q.list_written_off_amount = written
         q.list_remaining_balance = rem if rem > 0 else Decimal('0.00')
     return items
 
@@ -6911,7 +7344,7 @@ def _quotation_list_build_sections(quotes, *, limit=80):
     """Arma las 4 secciones del registro (con tope por sección para respuesta rápida)."""
     paid_statuses = list(_fully_paid_statuses())
     pending_statuses = ('aceptado', 'esperando_pago')
-    other_statuses = ('sin_respuesta', 'rechazado')
+    other_statuses = ('sin_respuesta', 'rechazado', 'saldo_perdido')
 
     pending_qs = quotes.filter(order_status__in=pending_statuses)
     partial_qs = quotes.filter(order_status='pago_parcial')
@@ -7074,8 +7507,17 @@ def quotation_wa_share(request, quotation_id):
         messages.error(request, err)
         return redirect(next_url)
 
-    message = _quotation_wa_share_message(q, request=request)
-    pdf_bytes, pdf_err = _build_quotation_pdf_bytes(q, iva_mode='with_iva', doc_type='cotizacion')
+    raw_iva = (request.POST.get('iva') or '').strip().lower()
+    if raw_iva not in ('0', '1', 'no_iva', 'with_iva', 'sin', 'con', 'sin-iva', 'con-iva'):
+        err = 'Elige si envías el PDF con IVA o sin IVA.'
+        if wants_json:
+            return JsonResponse({'ok': False, 'error': err}, status=400)
+        messages.error(request, err)
+        return redirect(next_url)
+    iva_mode = _normalize_pdf_iva_mode('0' if raw_iva in ('0', 'no_iva', 'sin', 'sin-iva') else '1')
+
+    message = _quotation_wa_share_message(q, request=request, iva_mode=iva_mode)
+    pdf_bytes, pdf_err = _build_quotation_pdf_bytes(q, iva_mode=iva_mode, doc_type='cotizacion')
     if not pdf_bytes:
         err = pdf_err or 'No se pudo generar el PDF de la cotización.'
         if wants_json:
@@ -7087,10 +7529,11 @@ def quotation_wa_share(request, quotation_id):
         phone=phone,
         request=request,
         pdf_bytes=pdf_bytes,
-        pdf_filename=f'COT-{q.id}.pdf',
+        pdf_filename=f'COT-{q.id}-{"con-iva" if iva_mode == "with_iva" else "sin-iva"}.pdf',
     )
     if ok:
-        msg = f'Cotización COT-{q.id} enviada por WhatsApp a {phone}.'
+        modo = 'con IVA' if iva_mode == 'with_iva' else 'sin IVA'
+        msg = f'Cotización COT-{q.id} enviada por WhatsApp a {phone} ({modo}).'
         if wants_json:
             return JsonResponse({'ok': True, 'message': msg, 'phone': phone})
         messages.success(request, msg)
@@ -7174,6 +7617,19 @@ def _receipt_pct(part, whole) -> float:
 
 def _receipt_load_font(size: int, bold: bool = False):
     from PIL import ImageFont
+    from django.conf import settings
+    from django.contrib.staticfiles import finders
+
+    bundled = 'Inter-Bold.ttf' if bold else 'Inter-Regular.ttf'
+    candidates = []
+    found = finders.find(f'fonts/inter/{bundled}')
+    if found:
+        candidates.append(found)
+    base = Path(settings.BASE_DIR)
+    candidates.extend([
+        str(base / 'static' / 'fonts' / 'inter' / bundled),
+        str(base / 'staticfiles' / 'fonts' / 'inter' / bundled),
+    ])
 
     names = (
         ['segoeuib.ttf', 'arialbd.ttf', 'Arial Bold.ttf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf']
@@ -7191,13 +7647,18 @@ def _receipt_load_font(size: int, bold: bool = False):
         if not folder or not os.path.isdir(folder):
             continue
         for name in names:
-            path = os.path.join(folder, name)
-            if os.path.isfile(path):
-                try:
-                    return ImageFont.truetype(path, size=size)
-                except Exception:
-                    continue
-    return ImageFont.load_default()
+            candidates.append(os.path.join(folder, name))
+
+    for path in candidates:
+        if path and os.path.isfile(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def _receipt_wrap_text(draw, text: str, font, max_width: int) -> list[str]:
@@ -7274,9 +7735,9 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     history_extra = max(0, len(payment_history) - history_limit)
     history_rows = payment_history[-history_limit:] if payment_history else []
 
-    # Canvas WhatsApp — vertical premium
-    width, height = 1080, 1440
-    margin = 64
+    # Canvas WhatsApp — vertical, tipografía grande para leerse en el celular
+    width, height = 1080, 1920
+    margin = 56
     content_w = width - margin * 2
 
     # Paleta MixLab fintech
@@ -7297,15 +7758,15 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     img = Image.new('RGB', (width, height), white)
     draw = ImageDraw.Draw(img)
 
-    font_xs = _receipt_load_font(22)
-    font_sm = _receipt_load_font(26)
-    font_md = _receipt_load_font(30)
-    font_md_b = _receipt_load_font(30, bold=True)
-    font_lg = _receipt_load_font(34)
-    font_lg_b = _receipt_load_font(36, bold=True)
-    font_title = _receipt_load_font(52, bold=True)
-    font_amount = _receipt_load_font(78, bold=True)
-    font_badge = _receipt_load_font(24, bold=True)
+    font_xs = _receipt_load_font(30)
+    font_sm = _receipt_load_font(34)
+    font_md = _receipt_load_font(38)
+    font_md_b = _receipt_load_font(38, bold=True)
+    font_lg = _receipt_load_font(42)
+    font_lg_b = _receipt_load_font(44, bold=True)
+    font_title = _receipt_load_font(64, bold=True)
+    font_amount = _receipt_load_font(96, bold=True)
+    font_badge = _receipt_load_font(30, bold=True)
 
     # Barra superior oro + franja navy sutil
     draw.rectangle([0, 0, width, 10], fill=gold)
@@ -7326,7 +7787,7 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
                 logo = logo.convert('RGBA')
                 # Iso: marca compacta; TotalLogo ya trae "MIXLAB"
                 used_wordmark = bool(iso_path) is False
-                max_box = (210, 78) if used_wordmark else (78, 78)
+                max_box = (260, 108) if used_wordmark else (112, 112)
                 logo.thumbnail(max_box, Image.Resampling.LANCZOS)
                 img.paste(logo, (margin, y), logo if logo.mode == 'RGBA' else None)
                 logo_h = logo.size[1]
@@ -7337,7 +7798,7 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
             used_wordmark = False
 
     brand_x = margin + (logo_w + 22 if logo_w else 0)
-    brand_y = y + max(0, (logo_h - 58) // 2) if logo_h else y
+    brand_y = y + max(0, (logo_h - 78) // 2) if logo_h else y
     if used_wordmark:
         # Wordmark ya dice MIXLAB → solo NIT/ciudad a la derecha
         draw.text(
@@ -7346,37 +7807,37 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
             fill=navy,
             font=font_md_b,
         )
-        draw.text((brand_x, brand_y + 52), city, fill=muted, font=font_sm)
+        draw.text((brand_x, brand_y + 62), city, fill=muted, font=font_sm)
     else:
         draw.text((brand_x, brand_y), company.upper(), fill=navy, font=font_lg_b)
         draw.text(
-            (brand_x, brand_y + 42),
+            (brand_x, brand_y + 52),
             f'NIT {nit}  ·  {city}',
             fill=muted,
             font=font_sm,
         )
-    y = max(y + logo_h, brand_y + 78) + 28
+    y = max(y + logo_h, brand_y + 96) + 28
 
-    draw.line([(margin, y), (width - margin, y)], fill=line, width=2)
-    y += 34
+    draw.line([(margin, y), (width - margin, y)], fill=line, width=3)
+    y += 36
 
     # ── Estado del pago ──
     draw.text((margin, y), 'COMPROBANTE DE PAGO', fill=gold_deep, font=font_xs)
-    y += 30
+    y += 40
     draw.text((margin, y), 'PAGO RECIBIDO', fill=navy, font=font_title)
-    y += 66
+    y += 82
 
     badge_fill = green if is_full_payment else gold_deep
-    badge_pad_x = 20
-    badge_h = 44
+    badge_pad_x = 24
+    badge_h = 54
     badge_w = int(draw.textlength(status_label, font=font_badge)) + badge_pad_x * 2
     draw.rounded_rectangle(
         [margin, y, margin + badge_w, y + badge_h],
-        radius=22,
+        radius=27,
         fill=badge_fill,
     )
     draw.text(
-        (margin + badge_pad_x, y + 9),
+        (margin + badge_pad_x, y + 10),
         status_label,
         fill=white,
         font=font_badge,
@@ -7384,11 +7845,11 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
 
     meta_txt = f'{document_number}  ·  COT-{quote.id}'
     meta_w = draw.textlength(meta_txt, font=font_sm)
-    draw.text((width - margin - meta_w, y + 10), meta_txt, fill=muted, font=font_sm)
-    y += badge_h + 28
+    draw.text((width - margin - meta_w, y + 12), meta_txt, fill=muted, font=font_sm)
+    y += badge_h + 32
 
     # ── Monto recibido (héroe visual) ──
-    amount_card_h = 196
+    amount_card_h = 248
     amount_bg = green_soft if is_full_payment else gold_soft
     amount_accent = green if is_full_payment else gold
     draw.rounded_rectangle(
@@ -7404,22 +7865,22 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     )
     draw.text((margin + 36, y + 28), 'MONTO RECIBIDO', fill=muted, font=font_xs)
     amount_txt = _receipt_money(payment_amount)
-    draw.text((margin + 36, y + 60), amount_txt, fill=navy, font=font_amount)
+    draw.text((margin + 36, y + 68), amount_txt, fill=navy, font=font_amount)
     word_lines = _receipt_wrap_text(draw, words, font_sm, content_w - 80)
-    wy = y + 148
+    wy = y + 180
     for line_txt in word_lines[:2]:
         draw.text((margin + 36, wy), line_txt, fill=muted, font=font_sm)
-        wy += 28
-    y += amount_card_h + 28
+        wy += 36
+    y += amount_card_h + 32
 
     # ── Datos del cliente (2 columnas) ──
     def field_block(label, value, x, top, box_w):
         draw.text((x, top), label.upper(), fill=soft_muted, font=font_xs)
         lines = _receipt_wrap_text(draw, str(value), font_md_b, box_w - 4)
-        ty = top + 28
+        ty = top + 38
         for line_txt in lines[:2]:
             draw.text((x, ty), line_txt, fill=ink, font=font_md_b)
-            ty += 34
+            ty += 44
         return ty
 
     left_x = margin
@@ -7427,16 +7888,16 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     col_w = content_w // 2 - 20
     y1 = field_block('Cliente', client_name, left_x, y, col_w)
     y2 = field_block('WhatsApp', client_phone, right_x, y, col_w)
-    y = max(y1, y2) + 16
+    y = max(y1, y2) + 22
     y1 = field_block('Medio de pago', method_label, left_x, y, col_w)
     y2 = field_block('Fecha del pago', paid_label, right_x, y, col_w)
-    y = max(y1, y2) + 26
+    y = max(y1, y2) + 30
 
     # ── Resumen financiero + progreso ──
     summary_top = y
     summary_pad = 24
     # Estimar alto: título + 3 filas + barra + % + padding
-    summary_h = 250
+    summary_h = 310
     draw.rounded_rectangle(
         [margin, summary_top, width - margin, summary_top + summary_h],
         radius=20,
@@ -7444,7 +7905,7 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     )
     sy = summary_top + summary_pad
     draw.text((margin + summary_pad, sy), 'RESUMEN FINANCIERO', fill=muted, font=font_xs)
-    sy += 36
+    sy += 46
 
     summary_rows = [
         (f'Total cotización COT-{quote.id}', _receipt_money(total_quote), ink, False),
@@ -7463,13 +7924,13 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
         draw.text((margin + summary_pad, sy), label, fill=muted if not emphasize else ink, font=label_font)
         vw = draw.textlength(value, font=value_font)
         draw.text((row_right - vw, sy - (4 if emphasize else 0)), value, fill=color, font=value_font)
-        sy += 42 if emphasize else 38
+        sy += 52 if emphasize else 46
 
     # Barra de progreso
     bar_x = margin + summary_pad
     bar_w = content_w - summary_pad * 2
-    bar_y = sy + 6
-    bar_h = 16
+    bar_y = sy + 8
+    bar_h = 20
     draw.rounded_rectangle([bar_x, bar_y, bar_x + bar_w, bar_y + bar_h], radius=8, fill=line)
     fill_w = int(bar_w * (paid_pct / 100.0))
     if fill_w > 0:
@@ -7480,15 +7941,15 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
         )
     pct_paid_txt = f'{paid_pct:.2f} % PAGADO'.replace('.', ',')
     pct_pend_txt = f'{pending_pct:.2f} % PENDIENTE'.replace('.', ',')
-    draw.text((bar_x, bar_y + 26), pct_paid_txt, fill=green if is_full_payment else gold_deep, font=font_xs)
+    draw.text((bar_x, bar_y + 32), pct_paid_txt, fill=green if is_full_payment else gold_deep, font=font_xs)
     pend_w = draw.textlength(pct_pend_txt, font=font_xs)
-    draw.text((bar_x + bar_w - pend_w, bar_y + 26), pct_pend_txt, fill=muted, font=font_xs)
-    y = summary_top + summary_h + 24
+    draw.text((bar_x + bar_w - pend_w, bar_y + 32), pct_pend_txt, fill=muted, font=font_xs)
+    y = summary_top + summary_h + 28
 
     # ── Historial de abonos (compacto) ──
     if history_rows:
         draw.text((margin, y), 'HISTORIAL DE ABONOS', fill=muted, font=font_xs)
-        y += 30
+        y += 40
         for pay in history_rows:
             when = pay.created_at.strftime('%d/%m/%Y') if pay.created_at else '—'
             method = pay.get_method_display()
@@ -7499,24 +7960,31 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
             left_color = navy if is_current else muted
             right_color = navy if is_current else ink
             left_font = font_md_b if is_current else font_sm
-            draw.text((margin, y), left, fill=left_color, font=left_font)
             rw = draw.textlength(right, font=font_md_b)
+            max_left = width - (margin * 2) - rw - 28
             draw.text((width - margin - rw, y), right, fill=right_color, font=font_md_b)
-            y += 36
+            if draw.textlength(left, font=left_font) <= max_left:
+                draw.text((margin, y), left, fill=left_color, font=left_font)
+                y += 46
+            else:
+                draw.text((margin, y), when, fill=left_color, font=left_font)
+                y += 42
+                draw.text((margin, y), method, fill=left_color, font=left_font)
+                y += 46
         if history_extra:
             more = f'+ {history_extra} abono(s) anterior(es)'
             draw.text((margin, y), more, fill=soft_muted, font=font_xs)
-            y += 28
-        y += 8
+            y += 36
+        y += 10
 
     # ── Pie (compacto; recorta canvas si sobra espacio vacío) ──
-    y += 10
-    draw.line([(margin, y), (width - margin, y)], fill=line, width=2)
-    y += 18
+    y += 12
+    draw.line([(margin, y), (width - margin, y)], fill=line, width=3)
+    y += 22
     foot = f'{company}  ·  NIT {nit}'
     fw = draw.textlength(foot, font=font_sm)
     draw.text(((width - fw) / 2, y), foot, fill=muted, font=font_sm)
-    y += 34
+    y += 44
     note = (
         'Documento interno MixLab que confirma la recepción del pago. '
         'No reemplaza la factura electrónica DIAN cuando aplique.'
@@ -7524,11 +7992,11 @@ def _build_payment_receipt_image_bytes(quote: Quotation, payment=None):
     for line_txt in _receipt_wrap_text(draw, note, font_xs, content_w):
         tw = draw.textlength(line_txt, font=font_xs)
         draw.text(((width - tw) / 2, y), line_txt, fill=soft_muted, font=font_xs)
-        y += 26
-    y += 36
+        y += 34
+    y += 40
 
-    # Recortar alto final para WhatsApp (mín. 1200, máx. canvas)
-    final_h = min(height, max(1200, y))
+    # Recortar alto final para WhatsApp (mín. 1400, máx. canvas)
+    final_h = min(height, max(1400, y))
     if final_h < height:
         img = img.crop((0, 0, width, final_h))
 
@@ -8153,6 +8621,36 @@ def quotation_ajax_set_status(request):
     })
 
 
+def _quotation_wants_embed(request) -> bool:
+    """True si la cotización se está viendo dentro de un iframe/modal."""
+    if str(request.GET.get('embed') or request.POST.get('embed') or '') == '1':
+        return True
+    dest = (request.headers.get('Sec-Fetch-Dest') or '').lower()
+    if dest == 'iframe':
+        return True
+    referer = request.META.get('HTTP_REFERER') or ''
+    return 'embed=1' in referer
+
+
+def _quotation_detail_redirect(request, quotation_id, query=None, fragment=''):
+    """Redirect a la ficha conservando el modo embebido del modal."""
+    from urllib.parse import urlencode
+
+    url = reverse('store:quotation_detail', kwargs={'quotation_id': quotation_id})
+    params = {}
+    if query:
+        params.update({k: v for k, v in query.items() if v is not None})
+    if _quotation_wants_embed(request):
+        params['embed'] = '1'
+    if params:
+        url = f'{url}?{urlencode(params)}'
+    if fragment:
+        frag = str(fragment)
+        url += frag if frag.startswith('#') else f'#{frag}'
+    return redirect(url)
+
+
+@xframe_options_sameorigin
 def quotation_detail(request, quotation_id):
     """Vista HTML final de una cotización"""
     q = get_object_or_404(
@@ -8168,6 +8666,44 @@ def quotation_detail(request, quotation_id):
     except ComboBooking.DoesNotExist:
         combo_booking = None
 
+
+    # Marcar / revertir saldo perdido (solo staff)
+    if (
+        request.method == 'POST'
+        and request.user.is_authenticated
+        and request.user.is_staff
+        and request.POST.get('write_off_balance') == '1'
+    ):
+        action = (request.POST.get('write_off_action') or 'mark').strip().lower()
+        if action == 'clear':
+            q.clear_balance_lost()
+            messages.success(request, 'Se revirtió el saldo perdido. El saldo vuelve a estar pendiente.')
+            return _quotation_detail_redirect(request, q.id)
+
+        remaining = Decimal(str(q.remaining_balance or 0))
+        if remaining <= 0:
+            messages.warning(request, 'Esta cotización no tiene saldo pendiente para marcar como perdido.')
+            return _quotation_detail_redirect(request, q.id)
+
+        raw_amount = (request.POST.get('write_off_amount') or '').strip().replace(',', '.')
+        try:
+            amount = Decimal(raw_amount) if raw_amount else remaining
+        except Exception:
+            amount = None
+        if amount is None or amount <= 0:
+            messages.error(request, 'Indica un monto válido para el saldo perdido.')
+            return _quotation_detail_redirect(request, q.id)
+        if amount > remaining:
+            messages.error(request, f'El monto no puede superar el saldo pendiente ({remaining}).')
+            return _quotation_detail_redirect(request, q.id)
+
+        reason = (request.POST.get('write_off_reason') or '').strip()
+        written = q.mark_balance_lost(amount=amount, reason=reason, user=request.user)
+        messages.success(
+            request,
+            f'Se marcó como perdido {_wa_money(written)}. Ese valor no cuenta como cobrado.',
+        )
+        return _quotation_detail_redirect(request, q.id, fragment='payment-proof-section')
 
     # Registrar pago / referencia (solo staff) — transferencia (con foto) o efectivo (sin foto)
     if (
@@ -8189,16 +8725,19 @@ def quotation_detail(request, quotation_id):
         already_paid = q.amount_paid
         if q.order_status in ('pago_recibido', 'enviado', 'recibido', 'modificado_y_enviado'):
             messages.warning(request, 'Esta cotización ya está pagada por completo.')
-            return redirect('store:quotation_detail', quotation_id=q.id)
+            return _quotation_detail_redirect(request, q.id)
 
-        remaining = quote_total - already_paid
+        remaining = Decimal(str(q.remaining_balance or 0))
         if remaining < 0:
             remaining = Decimal('0.00')
+        if remaining <= 0:
+            messages.warning(request, 'No hay saldo pendiente por cobrar en esta cotización.')
+            return _quotation_detail_redirect(request, q.id)
 
         proof_file = request.FILES.get('payment_proof')
         if payment_method == 'transferencia' and not proof_file:
             messages.error(request, 'Para transferencia debes adjuntar el comprobante (foto o PDF).')
-            return redirect('store:quotation_detail', quotation_id=q.id)
+            return _quotation_detail_redirect(request, q.id)
 
         payment_amount = None
 
@@ -8210,21 +8749,21 @@ def quotation_detail(request, quotation_id):
                 payment_amount = None
             if payment_amount is None or payment_amount <= 0:
                 messages.error(request, 'Indica el valor del pago parcial (mayor a 0).')
-                return redirect('store:quotation_detail', quotation_id=q.id)
+                return _quotation_detail_redirect(request, q.id)
             if remaining > 0 and payment_amount > remaining:
                 messages.error(
                     request,
                     f'El abono ({payment_amount}) supera el saldo pendiente ({remaining}). '
                     'Ajusta el monto o registra pago Total.',
                 )
-                return redirect('store:quotation_detail', quotation_id=q.id)
+                return _quotation_detail_redirect(request, q.id)
             if quote_total > 0 and payment_amount >= quote_total and already_paid <= 0:
                 messages.error(
                     request,
                     f'El abono debe ser menor al total ({quote_total}). '
                     'Si ya pagó todo, elige pago Total.',
                 )
-                return redirect('store:quotation_detail', quotation_id=q.id)
+                return _quotation_detail_redirect(request, q.id)
             # Si con este abono se completa el total, tratarlo como cierre
             if remaining > 0 and payment_amount >= remaining:
                 payment_type = 'total'
@@ -8249,7 +8788,15 @@ def quotation_detail(request, quotation_id):
         )
         if proof_file:
             pay.proof = proof_file
-        pay.save()
+        try:
+            pay.save()
+        except OSError as exc:
+            messages.error(
+                request,
+                'No se pudo guardar el comprobante. Supabase Storage está restringido '
+                f'(cuota o plan). Detalle: {exc}',
+            )
+            return _quotation_detail_redirect(request, q.id)
 
         # Campo legado: apunta al último comprobante con foto (si existe)
         last_pay_with_proof = (
@@ -8297,10 +8844,11 @@ def quotation_detail(request, quotation_id):
                 request,
                 f'Pago completo en {method_label} registrado. Cotización cerrada como «Pagada».',
             )
-        from urllib.parse import urlencode
-        ask_qs = urlencode({'enviar_recibo': '1', 'payment_id': pay.id})
-        return redirect(
-            reverse('store:quotation_detail', kwargs={'quotation_id': q.id}) + f'?{ask_qs}#payment-proof-section'
+        return _quotation_detail_redirect(
+            request,
+            q.id,
+            query={'enviar_recibo': '1', 'payment_id': pay.id},
+            fragment='payment-proof-section',
         )
 
     # Actualizar estados (solo staff)
@@ -8341,7 +8889,7 @@ def quotation_detail(request, quotation_id):
         if q.order_status in _stock_commit_statuses() and not q.stock_deducted:
             _deduct_stock_for_quotation(q)
             messages.info(request, 'Inventario actualizado según productos aceptados.')
-        return redirect('store:quotation_detail', quotation_id=q.id)
+        return _quotation_detail_redirect(request, q.id)
 
     def split_iva(amount: Decimal):
         if amount is None:
@@ -8381,7 +8929,8 @@ def quotation_detail(request, quotation_id):
         amount_paid = Decimal(str(q.partial_payment_amount))
     else:
         amount_paid = Decimal('0.00')
-    remaining_balance = Decimal(str(q.total or 0)) - amount_paid
+    written_off_amount = Decimal(str(q.written_off_amount or 0))
+    remaining_balance = Decimal(str(q.total or 0)) - amount_paid - written_off_amount
     if remaining_balance < 0:
         remaining_balance = Decimal('0.00')
     has_payment_record = bool(payment_records) or bool(getattr(q, 'payment_proof', None))
@@ -8412,7 +8961,7 @@ def quotation_detail(request, quotation_id):
         q.save(update_fields=['quotation_status', 'updated_at'])
 
     # Secciones secundarias (DIAN / alquiler / reseña) se cargan por AJAX
-    embed = (request.GET.get('embed') or '') == '1'
+    embed = _quotation_wants_embed(request)
     return render(
         request,
         'store/quotation_detail.html',
@@ -8445,6 +8994,7 @@ def quotation_detail(request, quotation_id):
             ),
             'payment_records': payment_records,
             'amount_paid': amount_paid,
+            'written_off_amount': written_off_amount,
             'remaining_balance': remaining_balance,
             'has_payment_proof_image': has_payment_proof_image,
             'has_payment_record': has_payment_record,
@@ -8542,13 +9092,10 @@ def quotation_schedule(request, quotation_id):
 
     # Prefill fecha desde notas "Fecha evento: DD/MM/YYYY [HH:MM]"
     prefill_date = ''
+    prefill_end = ''
     prefill_time = ''
     notes_src = q.notes or ''
-    m = re.search(
-        r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?',
-        notes_src,
-        flags=re.IGNORECASE,
-    )
+    m = _FECHA_EVENTO_NOTE_RE.search(notes_src)
     if m:
         try:
             prefill_date = _dt.strptime(m.group(1), '%d/%m/%Y').date().isoformat()
@@ -8556,6 +9103,11 @@ def quotation_schedule(request, quotation_id):
             prefill_date = ''
         if m.group(2):
             prefill_time = m.group(2)
+        if m.group(3):
+            try:
+                prefill_end = _dt.strptime(m.group(3), '%d/%m/%Y').date().isoformat()
+            except ValueError:
+                prefill_end = ''
 
     form_error = ''
     if request.method == 'POST':
@@ -8567,6 +9119,7 @@ def quotation_schedule(request, quotation_id):
                 event_date = _dt.strptime(event_date_raw, '%Y-%m-%d').date()
             except ValueError:
                 raise ValidationError('Fecha del evento inválida.')
+            event_end_date = _parse_event_end_date(request.POST.get('event_end_date'), event_date)
 
             event_time = None
             event_time_raw = (request.POST.get('event_time') or '').strip()
@@ -8622,6 +9175,7 @@ def quotation_schedule(request, quotation_id):
                 client_departamento=client_departamento[:100],
                 client_city=client_city[:100],
                 event_date=event_date,
+                event_end_date=event_end_date,
                 event_time=event_time,
                 location_text=location_text[:500],
                 maps_url=maps_url[:500],
@@ -8631,12 +9185,11 @@ def quotation_schedule(request, quotation_id):
             )
             booking.save()
 
-            _sync_quotation_event_date_note(q, event_date, event_time, location_text)
+            _sync_quotation_event_date_note(q, event_date, event_time, location_text, event_end_date)
 
             messages.success(
                 request,
-                f'Evento agendado el {event_date.strftime("%d/%m/%Y")}'
-                + (f' a las {event_time.strftime("%H:%M")}' if event_time else '')
+                f'Evento agendado el {_format_event_when(event_date, event_end_date, event_time)}'
                 + ' en el Portafolio de eventos.',
             )
             try:
@@ -8660,6 +9213,7 @@ def quotation_schedule(request, quotation_id):
         'quote': q,
         'portfolio_combo': combo,
         'prefill_date': request.POST.get('event_date') or prefill_date,
+        'prefill_end': request.POST.get('event_end_date') or prefill_end,
         'prefill_time': request.POST.get('event_time') or prefill_time,
         'prefill_location': request.POST.get('location_text') or '',
         'prefill_maps': request.POST.get('maps_url') or '',
@@ -8701,9 +9255,17 @@ def _normalize_pdf_iva_mode(raw) -> str:
     return 'with_iva'
 
 
+def _quotation_added_iva(amount) -> tuple:
+    """IVA agregado al valor del servicio. Devuelve (base, iva, total con IVA)."""
+    base = Decimal(str(amount or 0))
+    iva = (base * IVA_RATE).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    return base, iva, base + iva
+
+
 def _quotation_event_location_payload(quote: Quotation) -> dict:
     """Fecha y dirección del evento asociadas a la cotización (agenda, requisitos o notas)."""
     event_date = None
+    event_end_date = None
     event_time = None
     location_text = ''
     maps_url = ''
@@ -8715,6 +9277,7 @@ def _quotation_event_location_payload(quote: Quotation) -> dict:
         booking = None
     if booking:
         event_date = booking.event_date
+        event_end_date = booking.event_end_date if booking.spans_multiple_days else None
         event_time = booking.event_time
         location_text = (booking.location_text or '').strip()
         maps_url = (booking.maps_url or '').strip()
@@ -8730,17 +9293,17 @@ def _quotation_event_location_payload(quote: Quotation) -> dict:
 
     notes = quote.notes or ''
     if not event_date:
-        m = re.search(
-            r'Fecha evento:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2}))?',
-            notes,
-            flags=re.IGNORECASE,
-        )
+        m = _FECHA_EVENTO_NOTE_RE.search(notes)
         if m:
             try:
                 from datetime import datetime as _dt
                 event_date = _dt.strptime(m.group(1), '%d/%m/%Y').date()
                 if m.group(2):
                     event_time = _dt.strptime(m.group(2), '%H:%M').time()
+                if m.group(3):
+                    parsed_end = _dt.strptime(m.group(3), '%d/%m/%Y').date()
+                    if parsed_end > event_date:
+                        event_end_date = parsed_end
             except ValueError:
                 pass
 
@@ -8780,6 +9343,7 @@ def _quotation_event_location_payload(quote: Quotation) -> dict:
 
     return {
         'event_date': event_date,
+        'event_end_date': event_end_date,
         'event_time': event_time,
         'event_location': location_text,
         'event_maps_url': maps_url,
@@ -8804,18 +9368,17 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
     expires_at = quote.created_at + timedelta(days=1)
     event_info = _quotation_event_location_payload(quote)
 
-    def split_iva(amount: Decimal):
-        if amount is None:
-            amount = Decimal('0.00')
-        base = (amount / (Decimal('1.00') + IVA_RATE))
-        iva = amount - base
-        return base, iva
-
     total_base = Decimal('0.00')
     total_iva = Decimal('0.00')
     for it in items:
-        it.base_unit, it.iva_unit = split_iva(it.unit_price)
-        it.base_subtotal, it.iva_subtotal = split_iva(it.subtotal)
+        if show_iva:
+            it.base_unit, it.iva_unit, _unit_with_iva = _quotation_added_iva(it.unit_price)
+            it.base_subtotal, it.iva_subtotal, _line_with_iva = _quotation_added_iva(it.subtotal)
+        else:
+            it.base_unit = Decimal(str(it.unit_price or 0))
+            it.iva_unit = Decimal('0.00')
+            it.base_subtotal = Decimal(str(it.subtotal or 0))
+            it.iva_subtotal = Decimal('0.00')
         try:
             list_price = it.list_unit_price
             if list_price is None:
@@ -8838,6 +9401,13 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
         total_base += it.base_subtotal
         total_iva += it.iva_subtotal
 
+    if show_iva:
+        total_base, total_iva, pdf_total = _quotation_added_iva(quote.total)
+    else:
+        total_base = Decimal(str(quote.total or 0))
+        total_iva = Decimal('0.00')
+        pdf_total = total_base
+
     notes_raw = (quote.notes or '').strip()
     notes_lines = []
     for line in notes_raw.splitlines():
@@ -8855,6 +9425,7 @@ def _quotation_pdf_context(quote: Quotation, iva_mode: str = 'with_iva', doc_typ
         'expires_at': expires_at,
         'total_base': total_base,
         'total_iva': total_iva,
+        'pdf_total': pdf_total,
         'show_iva': show_iva,
         'iva_mode': 'with_iva' if show_iva else 'no_iva',
         'payment_methods': [],
@@ -8954,12 +9525,25 @@ def _pdf_link_callback(uri, rel):
     raw = unquote(uri or '')
     parsed = urlparse(raw)
 
+    def _local_media_if_exists(rel_name: str) -> str:
+        rel_name = (rel_name or '').lstrip('/').replace('\\', '/')
+        if not rel_name:
+            return ''
+        local_path = os.path.join(settings.MEDIA_ROOT, rel_name)
+        return local_path if os.path.isfile(local_path) else ''
+
     # URL absoluta (Supabase Storage u otra CDN)
     if parsed.scheme in ('http', 'https'):
         cache_key = hashlib.md5(raw.encode('utf-8')).hexdigest()
         cached = _pdf_cached_image(cache_key)
         if cached:
             return cached
+        bucket = getattr(settings, 'SUPABASE_STORAGE_BUCKET', '') or ''
+        marker = f'/storage/v1/object/public/{bucket}/' if bucket else ''
+        if marker and marker in (parsed.path or ''):
+            local_copy = _local_media_if_exists(unquote(parsed.path.split(marker, 1)[1]))
+            if local_copy:
+                return _pdf_shrink_image(local_copy, cache_key=cache_key)
         try:
             import requests
             resp = requests.get(raw, timeout=20)
@@ -8976,21 +9560,25 @@ def _pdf_link_callback(uri, rel):
                     pass
             return shrunk
         except Exception:
-            return uri
+            # No devolver la URL remota: xhtml2pdf reintenta y puede colgar/fallar el visor.
+            return ''
 
     path_only = parsed.path or raw
 
     if path_only.startswith(settings.MEDIA_URL):
-        # Si media está en Supabase, reconstruir URL pública
         rel_name = path_only.replace(settings.MEDIA_URL, '', 1).lstrip('/')
-        supabase_url = getattr(settings, 'SUPABASE_URL', '') or ''
-        bucket = getattr(settings, 'SUPABASE_STORAGE_BUCKET', '') or ''
-        if supabase_url and bucket and getattr(settings, 'USE_SUPABASE_MEDIA', False):
-            return _pdf_link_callback(
-                f'{supabase_url.rstrip("/")}/storage/v1/object/public/{bucket}/{rel_name}',
-                rel,
-            )
-        path = os.path.join(settings.MEDIA_ROOT, rel_name)
+        local_copy = _local_media_if_exists(rel_name)
+        if local_copy:
+            path = local_copy
+        else:
+            supabase_url = getattr(settings, 'SUPABASE_URL', '') or ''
+            bucket = getattr(settings, 'SUPABASE_STORAGE_BUCKET', '') or ''
+            if supabase_url and bucket and getattr(settings, 'USE_SUPABASE_MEDIA', False):
+                return _pdf_link_callback(
+                    f'{supabase_url.rstrip("/")}/storage/v1/object/public/{bucket}/{rel_name}',
+                    rel,
+                )
+            path = os.path.join(settings.MEDIA_ROOT, rel_name)
     elif path_only.startswith(settings.STATIC_URL):
         path = finders.find(path_only.replace(settings.STATIC_URL, '', 1))
     elif path_only.startswith('/static/'):
@@ -9049,7 +9637,7 @@ def _xhtml2pdf_windows_font_patch():
 
 
 # Bump cuando cambie el diseño del HTML de cotización (invalida caché PDF).
-_QUOTATION_PDF_TEMPLATE_VERSION = 'v4-whop-inter-retencion-cliente'
+_QUOTATION_PDF_TEMPLATE_VERSION = 'v5-iva-agregado'
 
 
 def _quotation_pdf_cache_path(quote: Quotation, iva_mode: str = 'with_iva', doc_type: str = 'cotizacion') -> str:
@@ -9149,6 +9737,7 @@ def quotation_pdf(request, quotation_id):
         'is_paid': _quotation_is_fully_paid(q) or q.order_status in _fully_paid_statuses(),
         'pdf_file_url': file_url,
         'pdf_download_url': file_url + '&download=1',
+        'pdf_total': _quotation_added_iva(q.total)[2] if iva_mode == 'with_iva' else Decimal(str(q.total or 0)),
         'pdf_with_iva_url': reverse('store:quotation_pdf', kwargs={'quotation_id': q.id})
             + f'?iva=1&tipo={"factura" if doc_type == "factura" else "cotizacion"}',
         'pdf_no_iva_url': reverse('store:quotation_pdf', kwargs={'quotation_id': q.id})
@@ -10820,9 +11409,10 @@ def _wa_me_url(phone: str, message: str = '') -> str:
     return wa_me_url(phone, message)
 
 
-def _quotation_public_link(quote: Quotation, request=None) -> str:
-    """Enlace absoluto a la cotización (PDF con IVA) para compartir con el cliente."""
-    path = reverse('store:quotation_pdf', kwargs={'quotation_id': quote.id}) + '?iva=1'
+def _quotation_public_link(quote: Quotation, request=None, iva_mode: str = 'no_iva') -> str:
+    """Enlace absoluto a la cotización para compartir con el cliente."""
+    iva_qs = '1' if _normalize_pdf_iva_mode(iva_mode) == 'with_iva' else '0'
+    path = reverse('store:quotation_pdf', kwargs={'quotation_id': quote.id}) + f'?iva={iva_qs}'
     return _absolute_url(path, request=request)
 
 
@@ -10844,7 +11434,7 @@ def _quotation_event_booking(quote: Quotation):
     return booking
 
 
-def _quotation_wa_share_message(quote: Quotation, request=None) -> str:
+def _quotation_wa_share_message(quote: Quotation, request=None, iva_mode: str = 'no_iva') -> str:
     """
     Mensaje comercial al cliente. El PDF va adjunto por n8n.
     Con agenda → plantilla con fecha; sin agenda → plantilla de propuesta.
@@ -10853,11 +11443,18 @@ def _quotation_wa_share_message(quote: Quotation, request=None) -> str:
 
     quote.sync_client_snapshot_from_profile(save=False)
     booking = _quotation_event_booking(quote)
+    if _normalize_pdf_iva_mode(iva_mode) == 'with_iva':
+        share_total = _quotation_added_iva(quote.total)[2]
+    else:
+        share_total = quote.total
     return build_quotation_share_message(
         client_name=quote.display_client_name or quote.client_name or '',
         quotation_id=quote.id,
-        total=quote.total,
+        total=share_total,
         event_date=booking.event_date if booking else None,
+        event_end_date=(
+            booking.event_end_date if booking and booking.spans_multiple_days else None
+        ),
         event_time=booking.event_time if booking else None,
         has_booking=bool(booking),
     )
@@ -11146,9 +11743,7 @@ def _notify_wa_combo_booking(booking: ComboBooking, *, request=None, event: str 
     else:
         title = '📅 *Nuevo agendamiento de combo*'
 
-    date_txt = booking.event_date.strftime('%d/%m/%Y') if booking.event_date else '—'
-    if booking.event_time:
-        date_txt = f'{date_txt} {booking.event_time.strftime("%H:%M")}'
+    date_txt = _format_event_when(booking.event_date, booking.event_end_date, booking.event_time) or '—'
 
     client = (
         booking.client_name
@@ -13002,7 +13597,7 @@ def portfolio_public(request):
         '-event_date', '-created_at', 'id'
     )
     addons = PortfolioAddon.objects.filter(is_active=True)
-    event_flavors = _portfolio_event_flavor_payload()
+    event_flavor_rows = _portfolio_event_flavor_rows()
 
     from django.templatetags.static import static as static_url
     hero_video_static = ''
@@ -13017,7 +13612,10 @@ def portfolio_public(request):
         'packages': packages,
         'gallery': gallery,
         'addons': addons,
-        'event_flavors': event_flavors,
+        'event_flavor_rows': event_flavor_rows,
+        'event_flavors': [
+            item for row in event_flavor_rows for item in row['products']
+        ],
         'share_url': share_url,
         'og_image_url': og_image_url,
         'wa_cta': wa_cta,

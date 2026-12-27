@@ -139,30 +139,53 @@
   .combo-cal-day.today .combo-day-pdf { color: #0f6fff; }
   .combo-event-chip {
     display: block;
+    position: relative;
+    overflow: hidden;
     width: 100%;
     text-align: left;
     border: 0;
     border-radius: .5rem;
     background: #64748b;
     color: #fff;
-    padding: .28rem .4rem;
+    padding: .28rem .4rem .28rem .62rem;
     font-size: .68rem;
     line-height: 1.25;
     text-decoration: none;
     cursor: pointer;
     filter: brightness(1);
   }
+  .combo-event-chip .chip-dept-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background: var(--dept-color, #64748b);
+  }
   .combo-event-chip:hover {
     color: #fff;
     filter: brightness(0.88);
   }
-  .combo-event-chip.is-past {
+  .combo-event-chip.is-paid {
     background: #cbd5e1 !important;
     color: #475569;
   }
-  .combo-event-chip.is-past:hover {
+  .combo-event-chip.is-paid:hover {
     color: #334155;
     filter: none;
+  }
+  .combo-event-chip.has-balance {
+    background: #fecaca !important;
+    color: #9f1239 !important;
+    border: 1px solid #fda4af;
+  }
+  .combo-event-chip.has-balance:hover {
+    color: #881337 !important;
+    filter: brightness(0.98);
+  }
+  .combo-event-chip.has-balance .chip-warn {
+    color: #be123c;
+    text-shadow: none;
   }
   .combo-event-chip.needs-confirm {
     position: relative;
@@ -186,15 +209,7 @@
     text-shadow: none;
   }
   .combo-event-chip.needs-confirm::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 5px;
-    background: linear-gradient(180deg, #fecaca 0%, #dc2626 45%, #fecaca 100%);
-    background-size: 100% 220%;
-    animation: combo-confirm-stripe 1s ease-in-out infinite;
+    content: none;
   }
   .combo-day-list .event-row.needs-confirm,
   .needs-confirm.combo-week-past,
@@ -228,21 +243,21 @@
     border-color: #e2e8f0;
   }
   .combo-day-list .day-block.is-past .day-title,
-  .combo-day-list .event-row.is-past,
-  .combo-day-list .event-row.is-past .event-meta,
-  .combo-day-list .event-row.is-past .fw-semibold,
-  .combo-day-list .event-row.is-past .text-success,
-  .combo-day-list .event-row.is-past .text-danger {
+  .combo-day-list .event-row.is-paid,
+  .combo-day-list .event-row.is-paid .event-meta,
+  .combo-day-list .event-row.is-paid .fw-semibold,
+  .combo-day-list .event-row.is-paid .text-success,
+  .combo-day-list .event-row.is-paid .text-danger {
     color: #64748b !important;
   }
-  .combo-day-list .event-row.is-past .combo-dept-dot {
-    background: #94a3b8 !important;
-  }
-  .combo-week-past {
+  .combo-week-paid {
     color: #94a3b8 !important;
   }
-  .combo-week-past .combo-dept-dot {
-    background: #cbd5e1 !important;
+  .combo-event-chip .chip-span {
+    display: block;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .01em;
   }
   .combo-event-chip .chip-machine {
     display: block;
@@ -254,8 +269,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .combo-event-chip.is-past .chip-machine {
+  .combo-event-chip.is-paid .chip-machine {
     border-top-color: rgba(71, 85, 105, .25);
+  }
+  .combo-event-chip.has-balance .chip-machine {
+    border-top-color: rgba(159, 18, 57, .28);
   }
   .combo-event-chip .chip-dept {
     display: block;
@@ -436,6 +454,59 @@
     font-size: .72rem;
     font-weight: 750;
     cursor: pointer;
+  }
+  .event-day-client,
+  .event-client-open {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: #0f4fcc;
+    font-weight: 750;
+    text-align: left;
+    cursor: pointer;
+  }
+  .event-day-client:hover,
+  .event-client-open:hover {
+    text-decoration: underline;
+  }
+  .event-day-client:disabled,
+  .event-client-open:disabled {
+    color: inherit;
+    cursor: default;
+    text-decoration: none;
+    font-weight: inherit;
+  }
+  .combo-quote-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    background: #f4f6f8;
+  }
+  .combo-quote-overlay.d-none { display: none !important; }
+  .combo-quote-overlay-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .65rem .9rem;
+    background: #fff;
+    border-bottom: 1px solid #d8dee7;
+  }
+  .combo-quote-overlay-bar strong {
+    font-size: .95rem;
+  }
+  .combo-quote-overlay-actions {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+  }
+  .combo-quote-overlay iframe {
+    flex: 1 1 auto;
+    width: 100%;
+    border: 0;
+    background: #fff;
   }
   .combo-event-modal .event-quote-preview {
     padding: .75rem;
@@ -641,24 +712,89 @@
     flex-wrap: wrap;
     gap: .35rem .85rem;
     align-items: flex-start;
-    padding: .4rem 0;
+    position: relative;
+    padding: .4rem 0 .4rem .7rem;
     border-top: 1px dashed #e2e8f0;
+  }
+  .combo-day-list .event-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .45rem;
+    bottom: .45rem;
+    width: 5px;
+    border-radius: 999px;
+    background: var(--dept-color, #64748b);
   }
   .combo-day-list .event-row.needs-confirm {
     padding-left: .55rem;
     box-shadow: inset 3px 0 0 #a92b2b;
     animation: none;
   }
+  .combo-day-list .event-row.has-balance {
+    margin: .2rem 0;
+    padding: .45rem .5rem .45rem .75rem;
+    border-top-color: transparent;
+    border-radius: .5rem;
+    background: #fff1f2;
+  }
+  .combo-day-list .event-row.is-paid {
+    margin: .2rem 0;
+    padding: .45rem .5rem .45rem .75rem;
+    border-top-color: transparent;
+    border-radius: .5rem;
+    background: #f1f5f9;
+  }
+  .combo-week-row {
+    position: relative;
+    padding-left: .55rem !important;
+  }
+  .combo-week-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .15rem;
+    bottom: .15rem;
+    width: 5px;
+    border-radius: 999px;
+    background: var(--dept-color, #64748b);
+  }
+  .combo-week-paid,
+  #combo-weeks-root .combo-week-paid,
+  .combo-week-row.has-balance,
+  #combo-weeks-root .has-balance {
+    padding: .2rem .3rem .2rem .55rem;
+    border-radius: .4rem;
+  }
+  .combo-week-paid,
+  #combo-weeks-root .combo-week-paid {
+    background: #f1f5f9;
+  }
+  .combo-week-row.has-balance,
+  #combo-weeks-root .has-balance {
+    background: #fff1f2;
+    color: #9f1239 !important;
+  }
+  .combo-balance-swatch {
+    background: #fecaca;
+    border: 1px solid #fda4af;
+  }
+  .combo-paid-swatch {
+    background: #cbd5e1;
+    border: 1px solid #94a3b8;
+  }
   .combo-day-list .event-row .badge.text-bg-warning {
     background: #fff2d8 !important;
     color: #754a00 !important;
   }
-  .combo-day-list .event-row.is-past,
-  .combo-day-list .event-row.is-past .fw-semibold {
+  .combo-day-list .event-row.is-paid,
+  .combo-day-list .event-row.is-paid .fw-semibold {
     color: #465468 !important;
   }
-  .combo-day-list .event-row.is-past .text-success { color: #17613d !important; }
-  .combo-day-list .event-row.is-past .text-danger { color: #9c2f2f !important; }
+  .combo-day-list .event-row.has-balance,
+  .combo-day-list .event-row.has-balance .fw-semibold {
+    color: #9f1239 !important;
+  }
   .combo-day-list .event-row:first-of-type { border-top: 0; padding-top: 0; }
   .combo-day-list .event-meta {
     min-width: 3.5rem;
@@ -680,7 +816,7 @@
   @media (max-width: 767.98px) {
     .combo-cal { gap: .25rem; }
     .combo-cal-day { min-height: 64px; padding: .3rem; }
-    .combo-event-chip { font-size: .62rem; padding: .22rem .3rem; }
+    .combo-event-chip { font-size: .62rem; padding: .22rem .3rem .22rem .55rem; }
   }
 
   .combo-ops-body {
@@ -992,7 +1128,7 @@
     gap: .25rem;
     flex: 0 0 auto;
     min-height: 19px;
-    padding: .16rem .25rem;
+    padding: .16rem .25rem .16rem .55rem;
     font-size: .6rem;
     line-height: 1.15;
   }
@@ -1063,6 +1199,74 @@
     #combo-agenda-root { padding: .65rem; }
     .combo-main-head { align-items: flex-start; }
     .combo-cal-day { height: auto; min-height: 64px; }
+  }
+
+  .day-sheet-dept {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    margin: .85rem 0 .4rem;
+  }
+  .day-sheet-dept:first-child { margin-top: 0; }
+  .day-sheet-dept-name {
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  .day-sheet-dept .btn {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .2rem .55rem;
+    white-space: nowrap;
+  }
+  .day-sheet-event {
+    display: grid;
+    grid-template-columns: 5.4rem 1fr;
+    gap: .65rem .85rem;
+    padding: .7rem 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .day-sheet-event:last-child { border-bottom: 0; }
+  .day-sheet-arrival {
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1;
+    color: #0f172a;
+    letter-spacing: -.02em;
+  }
+  .day-sheet-arrival-label {
+    display: block;
+    margin-top: .2rem;
+    font-size: .62rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  .day-sheet-client {
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+  }
+  .day-sheet-meta {
+    margin-top: .15rem;
+    font-size: .78rem;
+    color: #64748b;
+  }
+  .day-sheet-loc {
+    margin-top: .35rem;
+    font-size: .86rem;
+    color: #334155;
+  }
+  .day-sheet-loc a { font-weight: 600; }
+  .day-sheet-actions { margin-top: .45rem; }
+  .day-sheet-actions .btn {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .2rem .55rem;
   }
 </style>
 {% endblock %}
@@ -1318,7 +1522,7 @@
                   <div class="row g-3">
               <div class="col-md-6">
                 <div class="modal-label">Cliente</div>
-                <div class="modal-value" id="ev-client"></div>
+                <button type="button" class="modal-value event-client-open" id="ev-client" title="Abrir cotización"></button>
               </div>
               <div class="col-md-3">
                 <div class="modal-label">Estado agenda</div>
@@ -1368,6 +1572,10 @@
                       <div class="small text-muted">Por pagar</div>
                       <div class="fw-bold text-warning-emphasis" id="ev-remaining">—</div>
                     </div>
+                  </div>
+                  <div class="mt-2 d-none" id="ev-writeoff-wrap">
+                    <a class="btn btn-sm btn-outline-secondary" id="ev-writeoff-link" href="#">Marcar saldo perdido</a>
+                    <div class="small text-muted mt-1">Abre la cotización en un modal para registrar pagos o marcar el saldo.</div>
                   </div>
                 </div>
               </div>
@@ -1434,6 +1642,7 @@
                     <div class="col-md-6">
                       <label class="form-label small mb-1" for="ev-operator-arrival">Hora de llegada</label>
                       <input class="form-control form-control-sm" id="ev-operator-arrival" type="time">
+                      <div class="form-text">Por defecto, 90 min antes del evento.</div>
                     </div>
                   </div>
                   <div class="small text-danger d-none mt-2" id="ev-operator-conflict"></div>
@@ -1518,10 +1727,13 @@
   </div>
 
   <div class="modal fade" id="comboDaySheetModal" tabindex="-1" aria-labelledby="daySheetTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title" id="daySheetTitle">Hoja del día</h5>
+          <div>
+            <h5 class="modal-title mb-0" id="daySheetTitle">Hoja del día</h5>
+            <div class="small text-muted">Llegada: 90 min antes del evento</div>
+          </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
@@ -1529,14 +1741,32 @@
           <div id="daySheetError" class="alert alert-danger d-none mb-0"></div>
           <div id="daySheetBody"></div>
         </div>
-        <div class="modal-footer flex-wrap gap-2">
-          <button type="button" class="btn btn-outline-secondary" id="daySheetCopy">Copiar</button>
-          <a class="btn btn-outline-success" id="daySheetXls" href="#">Descargar XLS</a>
-          <a class="btn btn-outline-primary" id="daySheetPdf" href="#">Descargar PDF</a>
-          <button type="button" class="btn btn-dark" data-bs-dismiss="modal">Cerrar</button>
+        <div class="modal-footer flex-wrap gap-2 justify-content-between">
+          <a class="btn btn-success" id="daySheetTransport" href="#" target="_blank" rel="noopener">
+            <i class="bi bi-whatsapp"></i> Enviar al transportista
+          </a>
+          <span class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary" id="daySheetCopy">Copiar ruta</button>
+            <a class="btn btn-outline-success" id="daySheetXls" href="#">XLS</a>
+            <a class="btn btn-outline-primary" id="daySheetPdf" href="#">PDF</a>
+            <button type="button" class="btn btn-dark" data-bs-dismiss="modal">Cerrar</button>
+          </span>
         </div>
       </div>
     </div>
+  </div>
+
+  <div id="comboQuoteOverlay" class="combo-quote-overlay d-none" role="dialog" aria-modal="true" aria-labelledby="comboQuoteOverlayTitle">
+    <div class="combo-quote-overlay-bar">
+      <strong id="comboQuoteOverlayTitle">Cotización</strong>
+      <div class="combo-quote-overlay-actions">
+        <a class="btn btn-sm btn-outline-secondary" id="comboQuoteOverlayOpen" href="#" target="_blank" rel="noopener">
+          Abrir ficha completa <i class="bi bi-box-arrow-up-right"></i>
+        </a>
+        <button type="button" class="btn btn-sm btn-dark" id="comboQuoteOverlayClose">Cerrar</button>
+      </div>
+    </div>
+    <iframe id="comboQuoteOverlayFrame" title="Cotización" src="about:blank"></iframe>
   </div>
 
 </div>
@@ -1575,6 +1805,7 @@
   const operatorNew = document.getElementById('ev-operator-new');
   const operatorCreateUrl = root.dataset.operatorCreateUrl || '';
   let currentBookingId = null;
+  let currentAgendaDay = '';
   let currentNotesUrl = '';
   let notesBaseline = '';
   let currentOperatorUrl = '';
@@ -1592,6 +1823,12 @@
   const quoteFrame = document.getElementById('ev-quote-frame');
   let currentQuotationUrl = '';
   let currentQuotationId = null;
+  const quoteOverlay = document.getElementById('comboQuoteOverlay');
+  const quoteOverlayFrame = document.getElementById('comboQuoteOverlayFrame');
+  const quoteOverlayTitle = document.getElementById('comboQuoteOverlayTitle');
+  const quoteOverlayOpen = document.getElementById('comboQuoteOverlayOpen');
+  const quoteOverlayClose = document.getElementById('comboQuoteOverlayClose');
+  let quoteOverlayActive = false;
 
   function getCsrfToken() {
     const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
@@ -1641,6 +1878,29 @@
     return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'embed=1';
   }
 
+  function openQuotationOverlay(url, title, hash) {
+    if (!quoteOverlay || !quoteOverlayFrame || !url) return;
+    var embed = quotationEmbedUrl(url);
+    if (hash) embed += hash.charAt(0) === '#' ? hash : ('#' + hash);
+    quoteOverlayActive = true;
+    if (quoteOverlayTitle) quoteOverlayTitle.textContent = title || 'Cotización';
+    if (quoteOverlayOpen) quoteOverlayOpen.href = url;
+    quoteOverlayFrame.src = embed;
+    quoteOverlay.classList.remove('d-none');
+    document.body.classList.add('combo-quote-open');
+    if (quoteOverlayClose) quoteOverlayClose.focus();
+  }
+
+  function closeQuotationOverlay() {
+    if (!quoteOverlayActive) return;
+    quoteOverlayActive = false;
+    if (quoteOverlay) quoteOverlay.classList.add('d-none');
+    if (quoteOverlayFrame) quoteOverlayFrame.src = 'about:blank';
+    document.body.classList.remove('combo-quote-open');
+    if (currentBookingId) openBookingDetail(currentBookingId, { refresh: true });
+    if (root.dataset.cal) loadMonth(root.dataset.cal, { overlay: false });
+  }
+
   function resetQuotationPreview() {
     currentQuotationUrl = '';
     currentQuotationId = null;
@@ -1681,10 +1941,15 @@
     wrap.innerHTML = list.map(function (ev) {
       var time = ev.event_time || 'Sin hora';
       var mark = ev.is_current ? ' <span class="badge text-bg-primary">Este</span>' : '';
-      var who = ev.operator_name ? (' · ' + ev.operator_name + (ev.operator_arrival ? ' ' + ev.operator_arrival : '')) : '';
+      var who = ev.operator_name ? (' · ' + escapeHtml(ev.operator_name) + (ev.operator_arrival ? ' ' + escapeHtml(ev.operator_arrival) : '')) : '';
+      var name = ev.client_name || 'Cliente';
+      var title = (ev.quotation_id ? ('COT-' + ev.quotation_id + ' · ') : '') + name;
+      var nameHtml = ev.quotation_url
+        ? ('<button type="button" class="event-day-client" data-quote-url="' + escapeHtml(ev.quotation_url) + '" data-quote-title="' + escapeHtml(title) + '">' + escapeHtml(name) + '</button>')
+        : ('<span>' + escapeHtml(name) + '</span>');
       return (
         '<div class="d-flex justify-content-between gap-2 py-1 border-top">' +
-          '<div><strong>' + time + '</strong> · ' + (ev.client_name || 'Cliente') + who + mark + '</div>' +
+          '<div><strong>' + escapeHtml(time) + '</strong> · ' + nameHtml + who + mark + '</div>' +
           '<div class="text-nowrap">' +
             '<span class="text-success me-2">Abonado ' + money(ev.amount_paid) + '</span>' +
             '<span class="text-danger">Deben ' + money(ev.remaining_balance) + '</span>' +
@@ -1973,39 +2238,48 @@
   }
   if (machinesSave) machinesSave.addEventListener('click', saveMachines);
 
-  function openBookingDetail(bookingId) {
+  function openBookingDetail(bookingId, opts) {
+    opts = opts || {};
     if (!modal || !bookingId) return;
+    var refresh = !!opts.refresh;
     currentBookingId = bookingId;
-    currentNotesUrl = '';
-    currentOperatorUrl = '';
-    notesBaseline = '';
-    operatorBaseline = '';
-    arrivalBaseline = '';
-    if (notesInput) notesInput.value = '';
-    if (notesSaveBtn) notesSaveBtn.disabled = true;
-    if (operatorSelect) operatorSelect.innerHTML = '<option value="">Sin operario</option>';
-    if (operatorArrival) operatorArrival.value = '';
-    if (operatorSaveBtn) operatorSaveBtn.disabled = true;
-    if (operatorNew) operatorNew.classList.add('d-none');
-    setNotesStatus('');
-    setOperatorStatus('');
-    setMachinesStatus('');
-    machinesUrl = '';
-    machineOptions = [];
-    renderMachines([]);
-    showOperatorConflict(0);
-    resetQuotationPreview();
-    loadingEl.classList.remove('d-none');
-    errorEl.classList.add('d-none');
-    bodyEl.classList.add('d-none');
-    setLink('ev-edit-btn', '#', false);
-    setLink('ev-delete-btn', '#', false);
-    setLink('ev-quote-btn', '#', false);
-    setLink('ev-review-btn', '#', false);
-    setLink('ev-maps-btn', '#', false);
-    modal.show();
+    if (!refresh) {
+      currentAgendaDay = opts.day || '';
+      currentNotesUrl = '';
+      currentOperatorUrl = '';
+      notesBaseline = '';
+      operatorBaseline = '';
+      arrivalBaseline = '';
+      if (notesInput) notesInput.value = '';
+      if (notesSaveBtn) notesSaveBtn.disabled = true;
+      if (operatorSelect) operatorSelect.innerHTML = '<option value="">Sin operario</option>';
+      if (operatorArrival) operatorArrival.value = '';
+      if (operatorSaveBtn) operatorSaveBtn.disabled = true;
+      if (operatorNew) operatorNew.classList.add('d-none');
+      setNotesStatus('');
+      setOperatorStatus('');
+      setMachinesStatus('');
+      machinesUrl = '';
+      machineOptions = [];
+      renderMachines([]);
+      showOperatorConflict(0);
+      resetQuotationPreview();
+      loadingEl.classList.remove('d-none');
+      errorEl.classList.add('d-none');
+      bodyEl.classList.add('d-none');
+      setLink('ev-edit-btn', '#', false);
+      setLink('ev-delete-btn', '#', false);
+      setLink('ev-quote-btn', '#', false);
+      setLink('ev-review-btn', '#', false);
+      setLink('ev-maps-btn', '#', false);
+      modal.show();
+    }
 
-    fetch(bookingDetailUrl(bookingId), {
+    var detailUrl = bookingDetailUrl(bookingId);
+    if (currentAgendaDay) {
+      detailUrl += (detailUrl.indexOf('?') >= 0 ? '&' : '?') + 'date=' + encodeURIComponent(currentAgendaDay);
+    }
+    fetch(detailUrl, {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
       credentials: 'same-origin',
     })
@@ -2016,6 +2290,14 @@
         bodyEl.classList.remove('d-none');
 
         setText('ev-client', data.client_name);
+        var clientBtn = document.getElementById('ev-client');
+        if (clientBtn) {
+          clientBtn.disabled = !data.quotation_url;
+          clientBtn.dataset.quoteUrl = data.quotation_url || '';
+          clientBtn.dataset.quoteTitle = data.quotation_id
+            ? ('COT-' + data.quotation_id + ' · ' + (data.client_name || 'Cliente'))
+            : (data.client_name || 'Cliente');
+        }
         setText('ev-status', data.status_display);
         setText('ev-date', data.event_date);
         setText('ev-time', data.event_time || 'Sin hora');
@@ -2025,6 +2307,16 @@
         setText('ev-total', money(data.grand_total));
         setText('ev-paid', money(data.amount_paid));
         setText('ev-remaining', money(data.remaining_balance));
+        var writeoffWrap = document.getElementById('ev-writeoff-wrap');
+        var writeoffLink = document.getElementById('ev-writeoff-link');
+        if (writeoffWrap && writeoffLink) {
+          if (data.quotation_url && Number(data.remaining_balance || 0) > 0) {
+            writeoffLink.href = data.quotation_url + '#payment-proof-section';
+            writeoffWrap.classList.remove('d-none');
+          } else {
+            writeoffWrap.classList.add('d-none');
+          }
+        }
         setText('ev-day-total', money(data.day_total));
         setText('ev-day-paid', money(data.day_paid));
         setText('ev-day-remaining', money(data.day_remaining));
@@ -2043,7 +2335,7 @@
         currentOperatorUrl = data.operator_url || '';
         fillOperators(data.operators || [], data.operator_id);
         operatorBaseline = data.operator_id ? String(data.operator_id) : '';
-        arrivalBaseline = data.operator_arrival || '';
+        arrivalBaseline = data.operator_arrival || data.default_arrival || '';
         if (operatorArrival) operatorArrival.value = arrivalBaseline;
         syncOperatorDirty();
         showOperatorConflict(0);
@@ -2185,6 +2477,44 @@
     });
   }
 
+  var dayEventsWrap = document.getElementById('ev-day-events');
+  if (dayEventsWrap) {
+    dayEventsWrap.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-quote-url]');
+      if (!btn) return;
+      e.preventDefault();
+      openQuotationOverlay(btn.getAttribute('data-quote-url'), btn.getAttribute('data-quote-title'));
+    });
+  }
+  var clientOpenBtn = document.getElementById('ev-client');
+  if (clientOpenBtn) {
+    clientOpenBtn.addEventListener('click', function () {
+      if (clientOpenBtn.disabled) return;
+      openQuotationOverlay(clientOpenBtn.dataset.quoteUrl, clientOpenBtn.dataset.quoteTitle);
+    });
+  }
+  var writeoffLinkEl = document.getElementById('ev-writeoff-link');
+  if (writeoffLinkEl) {
+    writeoffLinkEl.addEventListener('click', function (e) {
+      if (!currentQuotationUrl) return;
+      e.preventDefault();
+      openQuotationOverlay(
+        currentQuotationUrl,
+        currentQuotationId ? ('COT-' + currentQuotationId) : 'Cotización',
+        '#payment-proof-section'
+      );
+    });
+  }
+  if (quoteOverlayClose) {
+    quoteOverlayClose.addEventListener('click', closeQuotationOverlay);
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !quoteOverlayActive) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeQuotationOverlay();
+  }, true);
+
   if (quoteButton) {
     quoteButton.addEventListener('click', function (e) {
       e.preventDefault();
@@ -2220,7 +2550,9 @@
     const btn = e.target.closest('[data-booking-id]');
     if (!btn || !root.contains(btn)) return;
     e.preventDefault();
-    openBookingDetail(btn.getAttribute('data-booking-id'));
+    openBookingDetail(btn.getAttribute('data-booking-id'), {
+      day: btn.getAttribute('data-agenda-day') || ''
+    });
   });
 
   const sheetModalEl = document.getElementById('comboDaySheetModal');
@@ -2236,32 +2568,64 @@
   function renderSheet(data) {
     var body = document.getElementById('daySheetBody');
     var title = document.getElementById('daySheetTitle');
+    var transportBtn = document.getElementById('daySheetTransport');
     if (title) title.textContent = data.title || 'Hoja del día';
-    var headers = data.headers || [];
-    var lines = [];
+    if (transportBtn) {
+      var transportName = (data.transporter_name || '').trim();
+      transportBtn.innerHTML = '<i class="bi bi-whatsapp"></i> ' + (transportName ? ('Enviar a ' + escSheet(transportName)) : 'Enviar al transportista');
+      if (data.transporter_wa_url) {
+        transportBtn.href = data.transporter_wa_url;
+        transportBtn.classList.remove('disabled');
+        transportBtn.title = data.transporter_whatsapp
+          ? ('WhatsApp ' + data.transporter_whatsapp)
+          : 'Configura el WhatsApp del transportista en Configuración';
+      } else {
+        transportBtn.href = '#';
+        transportBtn.classList.add('disabled');
+      }
+    }
     var html = '';
     if (!data.departments || !data.departments.length) {
       html = '<p class="text-muted mb-0">No hay eventos este día.</p>';
-      lines.push('No hay eventos este día.');
     }
+    var transportName = (data.transporter_name || '').trim();
+    var deptBtnLabel = transportName ? ('Enviar a ' + escSheet(transportName)) : 'Enviar al transportista';
     (data.departments || []).forEach(function (dept) {
-      lines.push(dept.name || '');
-      lines.push(headers.join('\t'));
-      html += '<h6 class="mt-2 mb-2">' + escSheet(dept.name) + '</h6>';
-      html += '<div class="table-responsive border rounded"><table class="table table-sm table-bordered align-top mb-0"><thead class="table-light"><tr>';
-      headers.forEach(function (header) { html += '<th>' + escSheet(header) + '</th>'; });
-      html += '</tr></thead><tbody>';
-      (dept.rows || []).forEach(function (row) {
-        lines.push((row || []).join('\t'));
-        html += '<tr>';
-        (row || []).forEach(function (cell) { html += '<td>' + escSheet(cell) + '</td>'; });
-        html += '</tr>';
+      html += '<div class="day-sheet-dept">';
+      html += '<span class="day-sheet-dept-name">' + escSheet(dept.name || '') + '</span>';
+      if (dept.transporter_wa_url && (dept.events || []).length) {
+        html += '<a class="btn btn-success btn-sm" href="' + escSheet(dept.transporter_wa_url) + '" target="_blank" rel="noopener">';
+        html += '<i class="bi bi-whatsapp"></i> ' + deptBtnLabel + '</a>';
+      }
+      html += '</div>';
+      (dept.events || []).forEach(function (ev) {
+        html += '<div class="day-sheet-event">';
+        html += '<div><div class="day-sheet-arrival">' + escSheet(ev.arrival || '—') + '</div>';
+        html += '<span class="day-sheet-arrival-label">Llegar</span></div>';
+        html += '<div>';
+        html += '<div class="day-sheet-client">' + escSheet(ev.client_name || 'Cliente') + (ev.span_label ? ' · ' + escSheet(ev.span_label) : '') + '</div>';
+        html += '<div class="day-sheet-meta">';
+        if (ev.event_time) html += 'Evento ' + escSheet(ev.event_time);
+        if (ev.remaining) html += (ev.event_time ? ' · ' : '') + 'Deben ' + escSheet(ev.remaining);
+        if (ev.operator) html += ' · ' + escSheet(ev.operator);
+        html += '</div>';
+        html += '<div class="day-sheet-loc"><i class="bi bi-geo-alt"></i> ' + escSheet(ev.location || 'Sin ubicación');
+        if (ev.maps_url) {
+          html += ' · <a href="' + escSheet(ev.maps_url) + '" target="_blank" rel="noopener">Maps</a>';
+        }
+        html += '</div>';
+        if (ev.notes) html += '<div class="day-sheet-meta">' + escSheet(ev.notes) + '</div>';
+        if (ev.conditions_wa_url) {
+          html += '<div class="day-sheet-actions">';
+          html += '<a class="btn btn-outline-success btn-sm" href="' + escSheet(ev.conditions_wa_url) + '" target="_blank" rel="noopener">';
+          html += '<i class="bi bi-whatsapp"></i> Enviar condiciones</a>';
+          html += '</div>';
+        }
+        html += '</div></div>';
       });
-      html += '</tbody></table></div>';
-      lines.push('');
     });
     if (body) body.innerHTML = html;
-    sheetCopyText = lines.join('\n');
+    sheetCopyText = data.transporter_message || '';
   }
 
   function openDaySheet(url) {
@@ -2269,11 +2633,16 @@
     var sep = url.indexOf('?') >= 0 ? '&' : '?';
     var pdfLink = document.getElementById('daySheetPdf');
     var xlsLink = document.getElementById('daySheetXls');
+    var transportBtn = document.getElementById('daySheetTransport');
     var loading = document.getElementById('daySheetLoading');
     var error = document.getElementById('daySheetError');
     var body = document.getElementById('daySheetBody');
     if (pdfLink) pdfLink.href = url + sep + 'format=pdf';
     if (xlsLink) xlsLink.href = url + sep + 'format=xls';
+    if (transportBtn) {
+      transportBtn.href = '#';
+      transportBtn.classList.add('disabled');
+    }
     if (loading) loading.classList.remove('d-none');
     if (error) error.classList.add('d-none');
     if (body) body.innerHTML = '';
@@ -2304,7 +2673,7 @@
       var btn = copyBtn;
       function markCopied() {
         btn.textContent = 'Copiado';
-        setTimeout(function () { btn.textContent = 'Copiar'; }, 1200);
+        setTimeout(function () { btn.textContent = 'Copiar ruta'; }, 1200);
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(sheetCopyText).then(markCopied).catch(function () {

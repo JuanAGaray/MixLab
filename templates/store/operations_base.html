@@ -6,7 +6,7 @@
 {% block site_footer %}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/operations.css' %}">
+<link rel="stylesheet" href="{% static 'css/operations.css' %}?v=nav-rail">
 {% block ops_extra_css %}{% endblock %}
 {% endblock %}
 
@@ -32,5 +32,54 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(function () {
+  var KEY = 'opsNavGroups';
+  function readState() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }
+    catch (err) { return {}; }
+  }
+  function writeState(state) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (err) {}
+  }
+  function setGroupOpen(group, open) {
+    group.classList.toggle('is-open', open);
+    group.classList.toggle('is-collapsed', !open);
+    var btn = group.querySelector('.ops-nav-label');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  document.querySelectorAll('.ops-nav').forEach(function (nav) {
+    var groups = nav.querySelectorAll('.ops-nav-group');
+    if (!groups.length) return;
+    var saved = readState();
+    var anyActive = false;
+    groups.forEach(function (group) {
+      var id = group.getAttribute('data-nav-group') || '';
+      var hasActive = !!group.querySelector('a.active');
+      if (hasActive) anyActive = true;
+      var open = hasActive || saved[id] === true;
+      if (!hasActive && saved[id] === false) open = false;
+      if (!hasActive && saved[id] == null) open = false;
+      setGroupOpen(group, open);
+      var btn = group.querySelector('.ops-nav-label');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        var next = !group.classList.contains('is-open');
+        setGroupOpen(group, next);
+        var state = readState();
+        state[id] = next;
+        writeState(state);
+        document.querySelectorAll('.ops-nav-group[data-nav-group="' + id + '"]').forEach(function (other) {
+          if (other !== group) setGroupOpen(other, next);
+        });
+      });
+    });
+    if (!anyActive && groups[0] && !groups[0].classList.contains('is-open')) {
+      setGroupOpen(groups[0], true);
+    }
+  });
+})();
+</script>
 {% block ops_extra_js %}{% endblock %}
 {% endblock %}

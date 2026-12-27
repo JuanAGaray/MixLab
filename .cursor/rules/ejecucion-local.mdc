@@ -1,0 +1,17 @@
+---
+description: Ejecutar trabajo local sin pedir confirmación, salvo acciones destructivas
+alwaysApply: true
+---
+
+# Ejecución local sin interrupciones
+
+En este proyecto, completar la tarea sin pedir confirmación ni permiso para trabajo local rutinario.
+
+Ejecutar directamente:
+- lecturas de archivos, código y páginas locales
+- comandos de verificación
+- capturas de pantalla de la app local
+- scripts temporales de verificación
+- arranque o recarga del servidor de desarrollo
+
+Pedir confirmación solo si la acción es destructiva o irreversible, por ejemplo borrar datos, sobrescribir trabajo ajeno, enviar un mensaje real o cambiar producción.

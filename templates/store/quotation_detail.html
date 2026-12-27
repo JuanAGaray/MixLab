@@ -4,15 +4,26 @@
 {% block body_class %}ops-body{% if embed %} ops-embed{% endif %}{% endblock %}
 
 {% block ops_extra_css %}
+<script>
+  if (window.self !== window.top) document.documentElement.classList.add('qd-framed');
+</script>
 <style>
   body.ops-embed .ops-sidebar,
-  body.ops-embed .ops-mobilebar { display: none !important; }
-  body.ops-embed .ops-stage { margin-left: 0 !important; }
-  body.ops-embed .ops-content { padding: .65rem .7rem 1rem !important; }
-  body.ops-embed .qd-back { display: none !important; }
-  body.ops-embed .ops-page-head { margin-bottom: .75rem !important; gap: .55rem .75rem; }
-  body.ops-embed .ops-title { font-size: clamp(1.15rem, 3.5vw, 1.45rem); }
-  body.ops-embed .ops-subtitle { font-size: .76rem; margin-top: .2rem; }
+  body.ops-embed .ops-mobilebar,
+  html.qd-framed .ops-sidebar,
+  html.qd-framed .ops-mobilebar { display: none !important; }
+  body.ops-embed .ops-stage,
+  html.qd-framed .ops-stage { margin-left: 0 !important; }
+  body.ops-embed .ops-content,
+  html.qd-framed .ops-content { padding: .65rem .7rem 1rem !important; }
+  body.ops-embed .qd-back,
+  html.qd-framed .qd-back { display: none !important; }
+  body.ops-embed .ops-page-head,
+  html.qd-framed .ops-page-head { margin-bottom: .75rem !important; gap: .55rem .75rem; }
+  body.ops-embed .ops-title,
+  html.qd-framed .ops-title { font-size: clamp(1.15rem, 3.5vw, 1.45rem); }
+  body.ops-embed .ops-subtitle,
+  html.qd-framed .ops-subtitle { font-size: .76rem; margin-top: .2rem; }
   .qd-page {
     --qd-ink: #0f172a;
     --qd-muted: #475569;
@@ -700,7 +711,7 @@
 
           {% if client_wa.has_phone %}
           <li>
-            <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…">
+            <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-ask-iva js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…" data-quote-total="{{ quote.total|floatformat:2|default:'0' }}">
               {% csrf_token %}
               <input type="hidden" name="next" value="{{ request.path }}">
               <button type="submit" class="qd-action-item qd-action-wa">
@@ -863,7 +874,7 @@
         </div>
         <div class="col-md-3">
           <div class="qd-label">Fecha del evento</div>
-          <div class="qd-value">{{ combo_booking.event_date|date:"d/m/Y" }}</div>
+          <div class="qd-value">{{ combo_booking.event_date_label }}</div>
         </div>
         <div class="col-md-3">
           <div class="qd-label">Hora</div>
@@ -902,6 +913,8 @@
       <h5 class="mb-0">Pagos / referencias</h5>
       {% if quote.order_status == 'pago_parcial' %}
         <span class="badge text-bg-warning">Pago parcial</span>
+      {% elif quote.order_status == 'saldo_perdido' %}
+        <span class="badge text-bg-secondary">Saldo perdido</span>
       {% elif quote.order_status == 'pago_recibido' %}
         <span class="badge text-bg-success">Pago total</span>
       {% endif %}
@@ -1049,6 +1062,15 @@
           <span>Total abonado</span>
           <strong class="text-success">{{ amount_paid|pesos_colombianos }}</strong>
         </div>
+        {% if written_off_amount > 0 %}
+        <div class="qd-pay-summary-row">
+          <span>Saldo perdido</span>
+          <strong class="text-secondary">{{ written_off_amount|pesos_colombianos }}</strong>
+        </div>
+        {% if quote.written_off_reason %}
+        <div class="small text-muted mb-1">Motivo: {{ quote.written_off_reason }}</div>
+        {% endif %}
+        {% endif %}
         <div class="qd-pay-summary-row qd-pay-summary-balance">
           <span>Saldo pendiente</span>
           <strong class="{% if remaining_balance > 0 %}text-warning{% else %}text-success{% endif %}">
@@ -1058,11 +1080,22 @@
       </div>
 
       <div class="qd-pay-actions">
-        {% if quote.order_status != 'pago_recibido' and quote.order_status != 'enviado' and quote.order_status != 'recibido' %}
+        {% if remaining_balance > 0 %}
         <button type="button" class="qd-btn qd-btn-dark" data-bs-toggle="modal" data-bs-target="#paymentProofModal">
           <i class="bi bi-cloud-upload"></i>
           {% if payment_records or quote.payment_proof %}Agregar otro pago{% else %}Registrar pago{% endif %}
         </button>
+        <button type="button" class="qd-btn qd-btn-dark" data-bs-toggle="modal" data-bs-target="#writeOffBalanceModal">
+          <i class="bi bi-x-octagon"></i> Marcar saldo perdido
+        </button>
+        {% elif quote.order_status == 'saldo_perdido' or written_off_amount > 0 %}
+        <p class="qd-help mb-0 text-secondary"><i class="bi bi-x-octagon"></i> El saldo restante se dio por perdido. No cuenta como cobrado.</p>
+        <form method="post" class="m-0">
+          {% csrf_token %}
+          <input type="hidden" name="write_off_balance" value="1">
+          <input type="hidden" name="write_off_action" value="clear">
+          <button type="submit" class="qd-btn qd-btn-dark">Revertir saldo perdido</button>
+        </form>
         {% else %}
         <p class="qd-help mb-0 text-success"><i class="bi bi-check2-circle"></i> Cotización pagada por completo.</p>
         {% endif %}
@@ -1188,6 +1221,37 @@
     </div>
   </div>
 
+  <div class="modal fade" id="writeOffBalanceModal" tabindex="-1" aria-labelledby="writeOffBalanceModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="write_off_balance" value="1">
+          <input type="hidden" name="write_off_action" value="mark">
+          <div class="modal-header">
+            <h5 class="modal-title" id="writeOffBalanceModalLabel">Marcar saldo como perdido</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted">Úsalo cuando el cliente no pagó (falla del servicio, se negó, etc.). El monto deja de figurar como deuda y <strong>no se suma a lo cobrado</strong>.</p>
+            <div class="mb-2">
+              <label class="form-label fw-bold" for="write_off_amount">Monto a dar por perdido</label>
+              <input class="form-control" type="number" step="0.01" min="0.01" max="{{ remaining_balance }}" name="write_off_amount" id="write_off_amount" value="{{ remaining_balance }}">
+            </div>
+            <div>
+              <label class="form-label fw-bold" for="write_off_reason">Motivo</label>
+              <input class="form-control" type="text" name="write_off_reason" id="write_off_reason" maxlength="255" placeholder="Ej: no pagó por falla de luz / no quiso pagar">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-secondary">Confirmar saldo perdido</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <div class="qd-card mb-3">
     <div class="qd-card-head">
       <h5>Estado</h5>
@@ -1266,7 +1330,7 @@
                     {% if it.product and it.product.category %}
                     <div class="qd-help">{{ it.product.category.name }}</div>
                     {% elif not it.product %}
-                    <div class="qd-help text-success">Paquete / extra</div>
+                    <div class="qd-help text-success">{% if 'eliminado del inventario' in it.display_name %}Eliminado del inventario{% else %}Paquete / extra{% endif %}</div>
                     {% endif %}
                     {% if it.line_images.all %}
                     <div class="d-flex flex-wrap gap-1 mt-2">
@@ -1304,7 +1368,7 @@
         </table>
       </div>
       <div class="qd-help">
-        Nota: todos los precios ya incluyen IVA. Cotización válida por 1 día.
+        Nota: el total es el valor del servicio. El IVA (19%) se agrega solo en el PDF con IVA. Cotización válida por 1 día.
       </div>
     </div>
   </div>
@@ -1320,11 +1384,12 @@
       </div>
       <div class="modal-body">
         {% if client_wa.has_phone %}
-        <p class="mb-0">
+        <p class="mb-2">
           La cotización COT-{{ quote.id }} ya quedó creada.
           ¿La enviamos al WhatsApp de {{ quote.display_client_name|default:"el cliente" }}
           ({{ client_wa.phone }})?
         </p>
+        <p class="small text-muted mb-0">Después eliges si el PDF va con IVA o sin IVA. El IVA se agrega al valor cotizado.</p>
         {% else %}
         <p class="mb-0">
           La cotización COT-{{ quote.id }} ya quedó creada, pero no tiene celular ni usuario de WhatsApp.
@@ -1335,7 +1400,7 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Ahora no</button>
         {% if client_wa.has_phone %}
-        <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…" data-wa-close-modal="askSendWaModal">
+        <form method="post" action="{% url 'store:quotation_wa_share' quotation_id=quote.id %}" class="m-0 js-wa-ask-iva js-wa-bg-send" data-wa-label="Enviando cotización por WhatsApp…" data-wa-close-modal="askSendWaModal" data-quote-total="{{ quote.total|floatformat:2|default:'0' }}">
           {% csrf_token %}
           <input type="hidden" name="next" value="{% url 'store:quotation_detail' quotation_id=quote.id %}">
           <button type="submit" class="btn btn-success">
@@ -1402,6 +1467,7 @@
   <span class="qd-wa-toast-spin spinner-border spinner-border-sm" aria-hidden="true"></span>
   <span class="qd-wa-toast-text">Enviando…</span>
 </div>
+{% include "store/partials/quotation_wa_iva_modal.html" %}
 <style>
   .qd-wa-toast {
     position: fixed;
@@ -1431,6 +1497,24 @@
 
 {% block ops_extra_js %}
 <script>
+  (function keepQuotationEmbed() {
+    var framed = window.self !== window.top || document.documentElement.classList.contains('qd-framed');
+    if (!framed && !(new URLSearchParams(window.location.search).get('embed') === '1')) return;
+    document.body.classList.add('ops-embed');
+    document.querySelectorAll('form').forEach(function (form) {
+      if (!form.querySelector('input[name="embed"]')) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'embed';
+        input.value = '1';
+        form.appendChild(input);
+      }
+      var action = form.getAttribute('action');
+      if (action && action.indexOf('embed=1') === -1) {
+        form.setAttribute('action', action + (action.indexOf('?') >= 0 ? '&' : '?') + 'embed=1');
+      }
+    });
+  })();
   document.addEventListener('DOMContentLoaded', function () {
     function showAskModal(el) {
       if (!el || !window.bootstrap) return;

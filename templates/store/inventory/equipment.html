@@ -45,6 +45,7 @@
 .money-card.is-margin .money-value { color: #7c3aed; }
 .money-card.is-commercial .money-value { color: #0369a1; }
 .inv-table td, .inv-table th { vertical-align: middle !important; }
+.inv-table tr.is-just-added { outline: 2px solid #2563eb; outline-offset: -2px; background: #eff6ff; }
 .inv-table tbody tr .row-actions {
   display: flex; gap: 0.25rem; opacity: 0; pointer-events: none; transition: opacity .15s ease;
 }
@@ -124,67 +125,7 @@
           </thead>
           <tbody>
             {% for product in rental_page_obj %}
-            <tr data-product-id="{{ product.id }}">
-              <td>
-                <div class="d-flex align-items-center">
-                  {% if product.image %}
-                  <img src="{{ product.image.url }}" alt="" class="rounded me-2" style="width:36px;height:36px;object-fit:cover;">
-                  {% else %}
-                  <div class="bg-light rounded me-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
-                    <i class="bi bi-tools text-muted" style="font-size:.7rem;"></i>
-                  </div>
-                  {% endif %}
-                  <div>
-                    <a href="{% url 'store:inventory_detail' product.id %}" class="text-decoration-none text-dark fw-medium">{{ product.name }}</a>
-                    {% if product.rental_brand or product.rental_model %}
-                    <br><small class="text-muted">{{ product.rental_brand }} {% if product.rental_model %}· {{ product.rental_model }}{% endif %}</small>
-                    {% endif %}
-                  </div>
-                </div>
-              </td>
-              <td class="small">{{ product.category.name }}</td>
-              <td class="small">{{ product.stock }}</td>
-              <td class="small">{{ product.purchase_cost|pesos_colombianos }}</td>
-              <td class="small">
-                {% if product.rental_commercial_value %}{{ product.rental_commercial_value|pesos_colombianos }}{% else %}<span class="text-warning">Sin valor</span>{% endif %}
-              </td>
-              <td class="small">
-                {% with tariffs=product.rental_prices.all %}
-                {% if tariffs %}
-                  {% for tariff in tariffs %}{% if forloop.counter <= 2 %}
-                  <div>{{ tariff.get_period_type_display }}: {{ tariff.price|pesos_colombianos }}</div>
-                  {% endif %}{% endfor %}
-                  {% if tariffs|length > 2 %}<small class="text-muted">+{{ tariffs|length|add:"-2" }} más</small>{% endif %}
-                {% else %}<span class="text-warning">Sin tarifas</span>{% endif %}
-                {% endwith %}
-              </td>
-              <td>
-                <form action="{% url 'store:inventory_toggle_available' product.id %}" method="get" class="d-inline">
-                  <input type="hidden" name="next" value="equipos">
-                  {% if request.GET.rental_page %}<input type="hidden" name="rental_page" value="{{ request.GET.rental_page }}">{% endif %}
-                  <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" {% if product.available %}checked{% endif %} onchange="this.form.submit()" title="Activar/Desactivar">
-                  </div>
-                </form>
-              </td>
-              <td class="text-end" style="min-width:100px;">
-                <div class="row-actions d-inline-flex">
-                  <a href="{% url 'store:inventory_detail' product.id %}" class="btn btn-light btn-sm" title="Ver"><i class="bi bi-eye"></i></a>
-                  <a href="{% url 'store:inventory_edit' product.id %}" class="btn btn-light btn-sm" title="Modificar"><i class="bi bi-pencil"></i></a>
-                  <a href="{% url 'store:inventory_duplicate' product.id %}" class="btn btn-light btn-sm" title="Duplicar"><i class="bi bi-copy"></i></a>
-                  <button type="button"
-                          class="btn btn-light btn-sm text-danger"
-                          title="Eliminar"
-                          data-bs-toggle="modal"
-                          data-bs-target="#invDeleteProductModal"
-                          data-delete-url="{% url 'store:inventory_delete' product.id %}"
-                          data-product-id="{{ product.id }}"
-                          data-product-name="{{ product.name }}">
-                    <i class="bi bi-trash"></i>
-                  </button>
-                </div>
-              </td>
-            </tr>
+            {% include 'store/inventory/_inv_equipment_row.html' with product=product %}
             {% empty %}
             <tr>
               <td colspan="8" class="text-center text-muted py-4">
@@ -225,7 +166,7 @@
         </div>
         <div class="modal-body">
           <p class="mb-1 small">¿Eliminar <strong id="inv-delete-product-name">este equipo</strong>?</p>
-          <p class="text-muted small mb-0">Esta acción no se puede deshacer.</p>
+          <p class="text-muted small mb-0">Se quita del inventario. Si está en cotizaciones, el nombre y el precio quedan guardados ahí.</p>
           <div id="inv-delete-product-error" class="text-danger small mt-2 d-none"></div>
         </div>
         <div class="modal-footer py-2">
@@ -256,6 +197,93 @@
     return cookieValue;
   }
   const csrftoken = getCookie('csrftoken');
+
+  function showInventoryNotice(text, isError) {
+    let notice = document.getElementById('inv-action-notice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'inv-action-notice';
+      notice.setAttribute('role', 'status');
+      const host = document.querySelector('.container, .container-fluid') || document.body;
+      host.insertBefore(notice, host.firstChild);
+    }
+    notice.className = 'alert py-2 px-3 mb-3 ' + (isError ? 'alert-danger' : 'alert-success');
+    notice.textContent = text;
+  }
+
+  function revealInventoryTarget(el) {
+    if (!el) return;
+    el.classList.add('is-just-added');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(function() { el.classList.remove('is-just-added'); }, 3200);
+  }
+
+  function insertDuplicatedEquipment(data) {
+    const product = data.product || {};
+    const existing = document.querySelector('tr[data-product-id="' + product.id + '"]');
+    if (existing) {
+      revealInventoryTarget(existing);
+      return existing;
+    }
+    const tbody = document.querySelector('.inv-table tbody');
+    if (!tbody || !data.row_html) return null;
+    const emptyRow = tbody.querySelector('td[colspan]');
+    if (emptyRow) emptyRow.closest('tr').remove();
+    const holder = document.createElement('tbody');
+    holder.innerHTML = data.row_html.trim();
+    const row = holder.querySelector('tr');
+    if (!row) return null;
+    tbody.insertBefore(row, tbody.firstChild);
+    revealInventoryTarget(row);
+    return row;
+  }
+
+  let duplicateBusy = false;
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target.closest('[data-duplicate-url]');
+    if (!btn || !btn.closest('.inv-table')) return;
+    ev.preventDefault();
+    if (duplicateBusy) return;
+    const url = btn.getAttribute('data-duplicate-url');
+    if (!url) return;
+    duplicateBusy = true;
+    btn.classList.add('disabled');
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': csrftoken,
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      },
+      body: new FormData(),
+    })
+    .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+    .then(function(res) {
+      duplicateBusy = false;
+      btn.classList.remove('disabled');
+      if (!res.data || !res.data.success) {
+        showInventoryNotice((res.data && res.data.error) || 'No se pudo duplicar el equipo.', true);
+        return;
+      }
+      const row = insertDuplicatedEquipment(res.data);
+      showInventoryNotice(res.data.message || 'Equipo duplicado.');
+      if (!row && res.data.product && res.data.product.id) {
+        window.location.href = "{% url 'store:inventory_equipment' %}?highlight=" + res.data.product.id;
+      }
+    })
+    .catch(function() {
+      duplicateBusy = false;
+      btn.classList.remove('disabled');
+      showInventoryNotice('Error de red al duplicar el equipo.', true);
+    });
+  });
+
+  (function highlightFromQuery() {
+    const id = new URLSearchParams(window.location.search).get('highlight');
+    if (!id) return;
+    revealInventoryTarget(document.querySelector('tr[data-product-id="' + id + '"]'));
+  })();
+
   const deleteModal = document.getElementById('invDeleteProductModal');
   const deleteForm = document.getElementById('inv-delete-product-form');
   const deleteName = document.getElementById('inv-delete-product-name');
@@ -308,6 +336,7 @@
         const inst = bootstrap.Modal.getInstance(deleteModal) || bootstrap.Modal.getOrCreateInstance(deleteModal);
         inst.hide();
       }
+      if (res.data.message) showInventoryNotice(res.data.message);
     })
     .catch(function() {
       if (deleteProductError) {

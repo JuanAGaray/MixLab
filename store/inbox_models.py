@@ -57,6 +57,8 @@ class N8nConversation(models.Model):
     source = models.CharField(max_length=255, blank=True, null=True)
     campaign = models.CharField(max_length=255, blank=True, null=True)
     is_first_conversation = models.BooleanField(default=False)
+    voice_sent = models.BooleanField(default=False)
+    needs_human = models.BooleanField(default=False)
     metadata = models.JSONField(default=dict)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
@@ -125,6 +127,23 @@ class N8nConversationAnalysis(models.Model):
         return str(self.conversation_id)
 
 
+class InboxContactRegistration(models.Model):
+    """Asociación manual de un contacto de WhatsApp con una cotización o un evento."""
+
+    customer_id = models.BigIntegerField()
+    source_kind = models.CharField(max_length=20)
+    source_id = models.BigIntegerField()
+    registered = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'inbox_contact_registrations'
+        unique_together = ('customer_id', 'source_kind', 'source_id')
+
+    def __str__(self):
+        return f'{self.customer_id}:{self.source_kind}:{self.source_id}'
+
+
 class InboxAlert(models.Model):
     """Aviso de no leído. No vive en n8n_*: n8n reescribe esas filas."""
 
@@ -166,6 +185,7 @@ class N8nMessage(models.Model):
     is_incoming = models.BooleanField(blank=True, null=True)
     is_automated = models.BooleanField(default=False)
     timestamp = models.DateTimeField(blank=True, null=True)
+    processed = models.BooleanField(default=False)
     metadata = models.JSONField(default=dict)
     created_at = models.DateTimeField()
 
@@ -176,3 +196,50 @@ class N8nMessage(models.Model):
 
     def __str__(self):
         return self.external_id or str(self.pk)
+
+
+class InboxPreset(models.Model):
+    """Mensaje predeterminado del inbox. Lo administra el equipo, no n8n."""
+
+    KIND_TEXT = 'text'
+    KIND_LINK = 'link'
+    KIND_IMAGE = 'image'
+    KIND_IMAGE_TEXT = 'image_text'
+    KIND_BUTTONS = 'buttons'
+    KIND_CAROUSEL = 'carousel'
+    KIND_CHOICES = (
+        (KIND_TEXT, 'Solo texto'),
+        (KIND_LINK, 'Link + texto'),
+        (KIND_IMAGE, 'Solo imagen'),
+        (KIND_IMAGE_TEXT, 'Imagen + texto'),
+        (KIND_BUTTONS, 'Botones'),
+        (KIND_CAROUSEL, 'Carrusel de imágenes'),
+    )
+
+    title = models.CharField(max_length=80)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    body = models.TextField(blank=True)
+    link_url = models.CharField(max_length=500, blank=True)
+    footer = models.CharField(max_length=60, blank=True)
+    buttons = models.JSONField(default=list, blank=True)
+    cards = models.JSONField(default=list, blank=True)
+    image = models.ImageField(upload_to='inbox/presets/', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'inbox_presets'
+        ordering = ['title', 'id']
+
+    def __str__(self):
+        return self.title
+
+
+class InboxPresetImage(models.Model):
+    preset = models.ForeignKey(InboxPreset, models.CASCADE, related_name='card_images')
+    image = models.ImageField(upload_to='inbox/presets/cards/')
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        db_table = 'inbox_preset_images'
+        ordering = ['position', 'id']
